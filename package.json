@@ -1,0 +1,17 @@
+{
+  "name": "endstep-zh",
+  "version": "1.2.5",
+  "private": true,
+  "type": "module",
+  "description": "A userscript that localizes endstep.cc into Simplified Chinese.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.js",
+    "smoke": "node scripts/mtgch-smoke.mjs",
+    "check": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0"
+  }
+}
