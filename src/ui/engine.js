@@ -283,7 +283,9 @@ export class UiLocalizer {
 
   #lookup(raw, element) {
     const key = phraseKey(raw);
-    if (!key || key.length > 240) return null;
+    // A few help paragraphs are up to about 420 characters. This remains a
+    // guard against attempting to match whole articles and announcement copy.
+    if (!key || key.length > 500) return null;
     const exactRules = this.exact.get(key);
     if (exactRules) {
       for (const rule of exactRules) {
