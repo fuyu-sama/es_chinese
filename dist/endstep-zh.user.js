@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.10
+// @version      1.2.11
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1167,7 +1167,9 @@
     '[data-testid="card-load-frame"] > div',
     // The settings page reuses this test id for a radio group; only the
     // card-face label itself is a card-name surface.
-    '[data-testid="card-name-overlay"]:not([role="radiogroup"])'
+    '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
+    // Game prompts name their source card in the prompt-shell heading.
+    "[data-prompt-shell] .pk-title"
   ];
   var CARD_NAME_SELECTOR = CARD_NAME_SELECTORS.join(", ");
   var CARD_SURFACE_SELECTORS = [
@@ -4673,7 +4675,7 @@ h3 {
     { en: "Undo", zh: "撤销", where: GAME },
     { en: "UNDO", zh: "撤销", where: GAME },
     { en: "Undo:", zh: "撤销：", where: GAME },
-    { en: "Done & remember", zh: "完成并记住", where: GAME },
+    { en: "Done & remember", zh: "完成并记住" },
     { en: "Always Yes", zh: "总是同意", where: GAME },
     { en: "Always No", zh: "总是拒绝", where: GAME },
     { en: "YES", zh: "是", where: GAME },
@@ -6258,6 +6260,30 @@ h3 {
     { en: "Lines show the likely range of each bar. Sparse ranges are combined to protect players.", zh: "线条显示各柱的估计范围。为避免暴露玩家信息，样本过少的区间会合并。" },
     { en: "Sort matchups by", zh: "对局分布排序" },
     { en: "Clear filters", zh: "清除筛选" },
+    // ── Live-page audit: ordering triggered abilities and replacement effects ──
+    { en: "Choose the order to resolve these abilities (first resolves first)", zh: "选择这些异能的结算顺序（排在前面的先结算）" },
+    { en: "resolves first", zh: "最先结算" },
+    { en: "resolves last", zh: "最后结算" },
+    { en: "applies first", zh: "最先生效" },
+    { en: "applies last if it still applies", zh: "若仍适用，最后生效" },
+    { en: "Resolve earlier (move left)", zh: "提前结算（左移）" },
+    { en: "Resolve later (move right)", zh: "延后结算（右移）" },
+    { en: "Apply earlier (move left)", zh: "提前生效（左移）" },
+    { en: "Apply later (move right)", zh: "延后生效（右移）" },
+    { en: "Earlier (move left)", zh: "提前（左移）" },
+    { en: "Later (move right)", zh: "延后（右移）" },
+    { en: "is dealt damage first", zh: "最先受到伤害" },
+    { en: "is dealt damage last", zh: "最后受到伤害" },
+    { en: "Order Abilities", zh: "异能排序" },
+    { en: "Replacement Effects", zh: "替代性效应" },
+    { en: "Order Cards", zh: "卡牌排序" },
+    { en: "Use this order without asking whenever these same effects meet again this game. Forget it under Auto-yields.", zh: "本局中再次遇到这些相同的效应时，沿用此顺序并不再询问。可在“自动让过”中忘记。" },
+    { en: "Drag a tile or use", zh: "拖动牌块，或使用", where: "[data-order-hint]" },
+    { en: "lifts it. Click, right-click", zh: "可拿起该牌块。单击、右键", where: "[data-order-hint]" },
+    { en: "or", zh: "或按", where: "[data-order-hint]" },
+    { en: "to read it.", zh: "查看它。", where: "[data-order-hint]" },
+    { en: "Drag a tile by its grip, or use", zh: "拖动牌块的握柄，或使用其下方的", where: "[data-order-hint]" },
+    { en: "under it. Tap a tile to read it.", zh: "移动牌块。点击牌块可查看它。", where: "[data-order-hint]" },
     ...formatRules,
     // ── Patterns for a few phrases that contain live numbers or names ─────────
     {
@@ -7181,6 +7207,23 @@ h3 {
         return `上次在线：${value}`;
       },
       where: ".es-pf"
+    },
+    {
+      re: /^\. A tile[’']s number key moves it first;$/,
+      zh: () => "。按牌块对应的数字键可将其移到最前；",
+      where: "[data-order-hint]"
+    },
+    {
+      re: /^Resolution order, (\d+) abilities\. The leftmost resolves first\.$/,
+      zh: (match) => `结算顺序：${match[1]} 个异能。最左侧的先结算。`
+    },
+    {
+      re: /^Damage order, (\d+) creatures?\. The leftmost is dealt damage first\.$/,
+      zh: (match) => `伤害分配顺序：${match[1]} 个生物。最左侧的最先受到伤害。`
+    },
+    {
+      re: /^Application order, (\d+) replacement (?:effect|effects)(?: to apply, (\d+) not applied)?\. The leftmost applies first; each later one applies only if it still can\.$/,
+      zh: (match) => match[2] ? `替代性效应的生效顺序：${match[1]} 个待生效，${match[2]} 个未生效。最左侧的最先生效；之后每个仅在仍适用时生效。` : `替代性效应的生效顺序：共 ${match[1]} 个。最左侧的最先生效；之后每个仅在仍适用时生效。`
     }
   ];
   var UI_RULES = rules;

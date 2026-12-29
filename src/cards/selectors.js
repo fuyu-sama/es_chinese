@@ -14,6 +14,8 @@ export const CARD_NAME_SELECTORS = [
   // The settings page reuses this test id for a radio group; only the
   // card-face label itself is a card-name surface.
   '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
+  // Game prompts name their source card in the prompt-shell heading.
+  '[data-prompt-shell] .pk-title',
 ];
 
 export const CARD_NAME_SELECTOR = CARD_NAME_SELECTORS.join(', ');

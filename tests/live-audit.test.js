@@ -253,3 +253,73 @@ test('in-game panels, connection messages and settings previews are localized', 
   assert.equal(doc.querySelector('.es-st').textContent.includes('允许弹出窗口'), true);
   assert.equal(doc.querySelector('#seconds').textContent, '0 至 30 秒，留空则关闭');
 });
+
+test('ordering triggered abilities and replacement effects is localized', () => {
+  const { dom } = boot(`
+    <div data-prompt-shell>
+      <p class="pk-question" id="order-instruction">Choose the order to resolve these abilities (first resolves first)</p>
+      <span id="resolves-first">resolves first</span>
+      <span id="resolves-last">resolves last</span>
+      <span id="applies-first">applies first</span>
+      <span id="applies-last">applies last if it still applies</span>
+      <span id="resolve-earlier">Resolve earlier (move left)</span>
+      <span id="resolve-later">Resolve later (move right)</span>
+      <span id="apply-earlier">Apply earlier (move left)</span>
+      <span id="apply-later">Apply later (move right)</span>
+      <span id="damage-first">is dealt damage first</span>
+      <span id="damage-last">is dealt damage last</span>
+      <span id="order-abilities">Order Abilities</span>
+      <span id="replacement-effects">Replacement Effects</span>
+      <span id="order-cards">Order Cards</span>
+      <span id="earlier">Earlier (move left)</span>
+      <span id="later">Later (move right)</span>
+      <button id="done-remember">Done & remember</button>
+      <p id="remember-description">Use this order without asking whenever these same effects meet again this game. Forget it under Auto-yields.</p>
+      <p data-order-hint>
+        <span id="hint-drag">Drag a tile or use</span>
+        <span id="hint-number">. A tile’s number key moves it first;</span>
+        <span id="hint-lift">lifts it. Click, right-click</span>
+        <span id="hint-or">or</span>
+        <span id="hint-read">to read it.</span>
+      </p>
+      <p data-order-hint>
+        <span id="hint-grip">Drag a tile by its grip, or use</span>
+        <span id="hint-mobile">under it. Tap a tile to read it.</span>
+      </p>
+    </div>
+    <p id="plain-or">or</p>
+    <p id="resolution-label">Resolution order, 2 abilities. The leftmost resolves first.</p>
+    <p id="damage-label">Damage order, 1 creature. The leftmost is dealt damage first.</p>
+    <p id="application-label">Application order, 2 replacement effects to apply, 1 not applied. The leftmost applies first; each later one applies only if it still can.</p>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#order-instruction').textContent, '选择这些异能的结算顺序（排在前面的先结算）');
+  assert.equal(doc.querySelector('#resolves-first').textContent, '最先结算');
+  assert.equal(doc.querySelector('#resolves-last').textContent, '最后结算');
+  assert.equal(doc.querySelector('#applies-first').textContent, '最先生效');
+  assert.equal(doc.querySelector('#applies-last').textContent, '若仍适用，最后生效');
+  assert.equal(doc.querySelector('#resolve-earlier').textContent, '提前结算（左移）');
+  assert.equal(doc.querySelector('#resolve-later').textContent, '延后结算（右移）');
+  assert.equal(doc.querySelector('#apply-earlier').textContent, '提前生效（左移）');
+  assert.equal(doc.querySelector('#apply-later').textContent, '延后生效（右移）');
+  assert.equal(doc.querySelector('#damage-first').textContent, '最先受到伤害');
+  assert.equal(doc.querySelector('#damage-last').textContent, '最后受到伤害');
+  assert.equal(doc.querySelector('#order-abilities').textContent, '异能排序');
+  assert.equal(doc.querySelector('#replacement-effects').textContent, '替代性效应');
+  assert.equal(doc.querySelector('#order-cards').textContent, '卡牌排序');
+  assert.equal(doc.querySelector('#earlier').textContent, '提前（左移）');
+  assert.equal(doc.querySelector('#later').textContent, '延后（右移）');
+  assert.equal(doc.querySelector('#done-remember').textContent, '完成并记住');
+  assert.equal(doc.querySelector('#remember-description').textContent, '本局中再次遇到这些相同的效应时，沿用此顺序并不再询问。可在“自动让过”中忘记。');
+  assert.equal(doc.querySelector('#hint-drag').textContent, '拖动牌块，或使用');
+  assert.equal(doc.querySelector('#hint-number').textContent, '。按牌块对应的数字键可将其移到最前；');
+  assert.equal(doc.querySelector('#hint-lift').textContent, '可拿起该牌块。单击、右键');
+  assert.equal(doc.querySelector('#hint-or').textContent, '或按');
+  assert.equal(doc.querySelector('#hint-read').textContent, '查看它。');
+  assert.equal(doc.querySelector('#hint-grip').textContent, '拖动牌块的握柄，或使用其下方的');
+  assert.equal(doc.querySelector('#hint-mobile').textContent, '移动牌块。点击牌块可查看它。');
+  assert.equal(doc.querySelector('#plain-or').textContent, 'or');
+  assert.equal(doc.querySelector('#resolution-label').textContent, '结算顺序：2 个异能。最左侧的先结算。');
+  assert.equal(doc.querySelector('#damage-label').textContent, '伤害分配顺序：1 个生物。最左侧的最先受到伤害。');
+  assert.equal(doc.querySelector('#application-label').textContent, '替代性效应的生效顺序：2 个待生效，1 个未生效。最左侧的最先生效；之后每个仅在仍适用时生效。');
+});
