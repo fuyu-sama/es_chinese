@@ -16,6 +16,8 @@ export const CARD_NAME_SELECTORS = [
   '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
   // Game prompts name their source card in the prompt-shell heading.
   '[data-prompt-shell] .pk-title',
+  // The newer prompt renderer turns card references into buttons.
+  '.wr-surface-card-name',
 ];
 
 export const CARD_NAME_SELECTOR = CARD_NAME_SELECTORS.join(', ');
@@ -51,7 +53,23 @@ export const QUESTION_PANEL_SELECTOR = '[data-testid="at-card-live-panel"][data-
 export const QUESTION_TITLE_SELECTOR = '.at-card-title';
 export const QUESTION_BODY_SELECTOR = '.at-card-question';
 
-export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}`;
+/**
+ * The current decision surface renders its question through `.pk-title` and
+ * `.pk-question`. Card names inside those regions are buttons, so the stack
+ * localizer owns them and translates the surrounding rules text.
+ */
+export const QUESTION_SURFACE_SELECTOR = '[data-zone="decision-surface"]';
+export const QUESTION_SURFACE_TITLE_SELECTOR = '.pk-title';
+export const QUESTION_SURFACE_BODY_SELECTOR = '.pk-question';
+export const QUESTION_SURFACE_NAME_SELECTOR = '.wr-surface-card-name';
+
+export const CARD_NAME_SKIP_SELECTOR = [
+  `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > button`,
+  `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
+  `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`,
+].join(', ');
+
+export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}`;
 
 /**
  * Card-library lookup controls. The deck editor's add-card field and its
@@ -112,4 +130,8 @@ export function isUiSkipElement(element) {
 
 export function isCardNameSurface(element) {
   return Boolean(element?.closest?.(CARD_NAME_SELECTOR));
+}
+
+export function isCardNameSkipped(element) {
+  return Boolean(element?.closest?.(CARD_NAME_SKIP_SELECTOR));
 }

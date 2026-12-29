@@ -2,6 +2,7 @@ import {
   CARD_IMAGE_SELECTOR,
   CARD_NAME_SELECTOR,
   CARD_SURFACE_SELECTOR,
+  isCardNameSkipped,
   isInsideOwnUi,
 } from './selectors.js';
 import {
@@ -307,6 +308,11 @@ export class CardLocalizer {
 
   #nameForSurface(surface) {
     if (!surface) return null;
+    if (isCardNameSkipped(surface)) {
+      const label = String(surface.getAttribute('aria-label') ?? '').trim();
+      const match = /^(?:Preview|预览)\s+(.+)$/i.exec(label);
+      if (match) return this.#rememberName(match[1]);
+    }
     if (surface.matches(CARD_NAME_SELECTOR)) {
       const binding = this.bindings.get(surface);
       if (binding?.node?.isConnected) {
@@ -624,6 +630,9 @@ export class CardLocalizer {
     for (const element of root.querySelectorAll(CARD_SURFACE_SELECTOR)) surfaces.push(element);
     for (const surface of surfaces) {
       if (isOwnNode(surface)) continue;
+      // The stack localizer owns card names inside game prompts so it can
+      // translate the rules sentence without flattening the name buttons.
+      if (isCardNameSkipped(surface)) continue;
       if (surface.matches(CARD_NAME_SELECTOR)) {
         this.#bindNameElement(surface);
       } else if (surface.matches(CARD_IMAGE_SELECTOR)) {

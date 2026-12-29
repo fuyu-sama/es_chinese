@@ -950,6 +950,8 @@ const rules = [
   { en: "Pending actions", zh: "待处理动作", where: GAME },
   { en: "Answer the prompt", zh: "回应提示", where: GAME },
   { en: "Answering", zh: "回应中", where: GAME },
+  { en: "The players are sideboarding.", zh: "牌手们正在替换备牌。", where: GAME },
+  { en: "Both players are sideboarding.", zh: "双方牌手正在替换备牌。", where: GAME },
   { en: "Waiting for", zh: "正在等待", where: GAME },
   { en: "Active turn.", zh: "当前是你的回合。", where: GAME },
   { en: "Cast or pass.", zh: "施放咒语或让过。", where: GAME },

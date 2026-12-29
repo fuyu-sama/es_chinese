@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.12
+// @version      1.2.13
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1169,7 +1169,9 @@
     // card-face label itself is a card-name surface.
     '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
     // Game prompts name their source card in the prompt-shell heading.
-    "[data-prompt-shell] .pk-title"
+    "[data-prompt-shell] .pk-title",
+    // The newer prompt renderer turns card references into buttons.
+    ".wr-surface-card-name"
   ];
   var CARD_NAME_SELECTOR = CARD_NAME_SELECTORS.join(", ");
   var CARD_SURFACE_SELECTORS = [
@@ -1190,7 +1192,16 @@
   var QUESTION_PANEL_SELECTOR = '[data-testid="at-card-live-panel"][data-mode="question"]';
   var QUESTION_TITLE_SELECTOR = ".at-card-title";
   var QUESTION_BODY_SELECTOR = ".at-card-question";
-  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}`;
+  var QUESTION_SURFACE_SELECTOR = '[data-zone="decision-surface"]';
+  var QUESTION_SURFACE_TITLE_SELECTOR = ".pk-title";
+  var QUESTION_SURFACE_BODY_SELECTOR = ".pk-question";
+  var QUESTION_SURFACE_NAME_SELECTOR = ".wr-surface-card-name";
+  var CARD_NAME_SKIP_SELECTOR = [
+    `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > button`,
+    `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
+    `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`
+  ].join(", ");
+  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}`;
   var CARD_SEARCH_INPUT_SELECTOR = ".es-cn-input, #commander-search-input";
   var CARD_SEARCH_SELECTORS = {
     combo: ".es-cn",
@@ -1234,6 +1245,9 @@
   }
   function isUiSkipElement(element3) {
     return Boolean(element3?.closest?.(UI_SKIP_SELECTOR));
+  }
+  function isCardNameSkipped(element3) {
+    return Boolean(element3?.closest?.(CARD_NAME_SKIP_SELECTOR));
   }
 
   // src/cards/extract.js
@@ -2276,6 +2290,11 @@ h3 {
     }
     #nameForSurface(surface) {
       if (!surface) return null;
+      if (isCardNameSkipped(surface)) {
+        const label = String(surface.getAttribute("aria-label") ?? "").trim();
+        const match = /^(?:Preview|预览)\s+(.+)$/i.exec(label);
+        if (match) return this.#rememberName(match[1]);
+      }
       if (surface.matches(CARD_NAME_SELECTOR)) {
         const binding = this.bindings.get(surface);
         if (binding?.node?.isConnected) {
@@ -2568,6 +2587,7 @@ h3 {
       for (const element3 of root.querySelectorAll(CARD_SURFACE_SELECTOR)) surfaces.push(element3);
       for (const surface of surfaces) {
         if (isOwnNode(surface)) continue;
+        if (isCardNameSkipped(surface)) continue;
         if (surface.matches(CARD_NAME_SELECTOR)) {
           this.#bindNameElement(surface);
         } else if (surface.matches(CARD_IMAGE_SELECTOR)) {
@@ -2857,6 +2877,12 @@ h3 {
     if (!zh) return null;
     return { en: source, zh };
   }
+  function translatePromptCardName(value, sourceName) {
+    if (!value || value.status !== "ok" || !value.record || !value.record.hasZh) return null;
+    const record = value.record;
+    const faces = value.faceIndex === null || value.faceIndex === void 0 ? record.faces ?? [] : [record.faces[value.faceIndex]].filter(Boolean);
+    return promptCardName(value, faces, sourceName)?.zh ?? null;
+  }
   function translatePromptText(value, prompt, {
     sourceName = ""
   } = {}) {
@@ -2903,8 +2929,65 @@ h3 {
     const nameElement = header?.firstElementChild;
     return nameElement?.tagName === "SPAN" ? nameElement : null;
   }
+  function promptNameElement(root) {
+    const title = root.querySelector(QUESTION_SURFACE_TITLE_SELECTOR);
+    if (!title) return null;
+    for (const child of title.children) {
+      if (child.tagName === "BUTTON" || child.getAttribute("role") === "button") return child;
+    }
+    return title;
+  }
   function imageToken(image) {
     return image.getAttribute("alt") || image.getAttribute("title") || "";
+  }
+  var PROMPT_INLINE_TAGS = /* @__PURE__ */ new Set([
+    "SPAN",
+    "BUTTON",
+    "STRONG",
+    "EM",
+    "B",
+    "I",
+    "S",
+    "MARK",
+    "SMALL",
+    "ABBR"
+  ]);
+  function collectPromptBody(body) {
+    const entries = [];
+    let valid = true;
+    const visit = (parent, nameElement) => {
+      for (const child of parent.childNodes) {
+        if (child.nodeType === 3) {
+          entries.push({
+            kind: nameElement ? "name" : "text",
+            node: child,
+            original: child.nodeValue ?? "",
+            nameElement
+          });
+          continue;
+        }
+        if (child.nodeType === 1 && child.tagName === "IMG") {
+          entries.push({ kind: "symbol", node: child, token: imageToken(child) });
+          continue;
+        }
+        if (child.nodeType !== 1) {
+          valid = false;
+          continue;
+        }
+        if (child.matches(`${QUESTION_SURFACE_NAME_SELECTOR}, .gl-card-name`)) {
+          visit(child, child);
+          continue;
+        }
+        if (PROMPT_INLINE_TAGS.has(child.tagName)) {
+          visit(child, nameElement);
+          continue;
+        }
+        valid = false;
+      }
+    };
+    visit(body, null);
+    if (!valid || entries.length === 0) return null;
+    return { entries, text: entriesText(entries, true) };
   }
   function collectBody(body) {
     const preview = body.getAttribute("data-testid") === "ability-preview-body";
@@ -2939,9 +3022,28 @@ h3 {
   function inlineText(entries) {
     let text = "";
     for (const entry of entries ?? []) {
-      text += entry.kind === "text" ? entry.node.nodeValue ?? "" : entry.token;
+      if (entry.kind === "symbol") text += entry.token;
+      else text += entry.node.nodeValue ?? "";
     }
     return text;
+  }
+  function entriesText(entries, original = false) {
+    let text = "";
+    for (const entry of entries ?? []) {
+      if (entry.kind === "symbol") text += entry.token;
+      else text += original ? entry.original ?? "" : entry.node.nodeValue ?? "";
+    }
+    return text;
+  }
+  function entriesIntact(entries, applied) {
+    for (const entry of entries ?? []) {
+      if (entry.kind === "symbol") continue;
+      const current = entry.node.nodeValue ?? "";
+      if (current === (entry.original ?? "")) continue;
+      if (applied?.has(entry.node) && current === applied.get(entry.node)) continue;
+      return false;
+    }
+    return true;
   }
   function planBodyUpdate(entries, translated) {
     const { segments, tokens } = splitAbilitySymbols(translated);
@@ -2951,8 +3053,8 @@ h3 {
     }
     const groups = [[]];
     for (const entry of entries) {
-      if (entry.kind === "text") groups[groups.length - 1].push(entry.node);
-      else groups.push([]);
+      if (entry.kind === "symbol") groups.push([]);
+      else groups[groups.length - 1].push(entry.node);
     }
     if (groups.length !== segments.length) return null;
     const plan = [];
@@ -3054,7 +3156,10 @@ h3 {
       if (this.translateNames === enabled) return;
       this.translateNames = enabled;
       if (!enabled) {
-        for (const binding of this.bindings.values()) this.#restoreName(binding);
+        for (const binding of this.bindings.values()) {
+          this.#restoreName(binding);
+          this.#restoreBodyNames(binding);
+        }
         return;
       }
       if (!this.started) return;
@@ -3065,7 +3170,7 @@ h3 {
       if (this.translateText === enabled) return;
       this.translateText = enabled;
       if (!enabled) {
-        for (const binding of this.bindings.values()) this.#restoreBody(binding);
+        for (const binding of this.bindings.values()) this.#restoreBodyText(binding);
         return;
       }
       if (!this.started) return;
@@ -3085,28 +3190,38 @@ h3 {
       binding.nameAppliedText = null;
     }
     #restoreBody(binding) {
-      if (binding.bodyEntries && binding.bodyApplied) {
-        for (const entry of binding.bodyEntries) {
-          if (entry.kind !== "text") continue;
-          const applied = binding.bodyApplied.get(entry.node);
-          if (applied !== void 0 && entry.node.nodeValue === applied) {
-            entry.node.nodeValue = entry.original;
-          }
-        }
-      }
-      binding.bodyApplied = null;
-      binding.bodyAppliedRendered = null;
+      this.#restoreBodyText(binding);
+      this.#restoreBodyNames(binding);
+    }
+    #restoreBodyText(binding) {
+      this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
       if (binding.titleOriginal !== null && binding.body && binding.body.getAttribute("title") === binding.titleApplied) {
         binding.body.setAttribute("title", binding.titleOriginal);
       }
       binding.titleApplied = null;
     }
+    #restoreBodyNames(binding) {
+      this.#restoreBodyEntries(binding, (entry) => entry.kind === "name");
+    }
+    #restoreBodyEntries(binding, matches) {
+      if (!binding.bodyEntries || !binding.bodyApplied) return;
+      for (const entry of binding.bodyEntries) {
+        if (entry.kind === "symbol" || !matches(entry)) continue;
+        const applied = binding.bodyApplied.get(entry.node);
+        if (applied !== void 0 && entry.node.nodeValue === applied) {
+          entry.node.nodeValue = entry.original;
+        }
+        binding.bodyApplied.delete(entry.node);
+      }
+      binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+    }
     #processRoot(root) {
       const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
       const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
+      const questionSurface = root.matches(QUESTION_SURFACE_SELECTOR);
       let binding = this.bindings.get(root);
       if (!binding) {
-        binding = { root, spellDescription, questionPanel };
+        binding = { root, spellDescription, questionPanel, questionSurface };
         this.bindings.set(root, binding);
       }
       if (spellDescription) this.#syncSpellName(binding, root);
@@ -3128,7 +3243,7 @@ h3 {
       binding.key = sourceName ? normalizeName(sourceName) : null;
     }
     #syncName(binding, root) {
-      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : abilityNameElement(root);
+      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : binding.questionSurface ? promptNameElement(root) : abilityNameElement(root);
       const nameNode = nameElement ? directNameTextNode(nameElement) : null;
       if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
         binding.nameElement = nameElement;
@@ -3148,8 +3263,8 @@ h3 {
       binding.key = binding.nameOriginalName ? normalizeName(binding.nameOriginalName) : null;
     }
     #syncBody(binding, root) {
-      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
-      const collected = body ? collectBody(body) : null;
+      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.questionSurface ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+      const collected = body ? binding.questionSurface ? collectPromptBody(body) : collectBody(body) : null;
       if (!body || !collected) {
         binding.body = null;
         binding.bodyEntries = null;
@@ -3170,14 +3285,11 @@ h3 {
         binding.titleApplied = null;
         return;
       }
-      const current = inlineText(binding.bodyEntries);
-      if (current === binding.bodyAppliedRendered) return;
-      if (current === binding.bodyOriginalText) {
-        this.#restoreBody(binding);
-        return;
-      }
-      binding.bodyEntries = collected.entries;
-      binding.bodyOriginalText = collected.text;
+      if (entriesIntact(binding.bodyEntries, binding.bodyApplied)) return;
+      this.#restoreBody(binding);
+      const refreshed = binding.questionSurface ? collectPromptBody(body) : collectBody(body);
+      binding.bodyEntries = refreshed?.entries ?? collected.entries;
+      binding.bodyOriginalText = refreshed?.text ?? collected.text;
       binding.bodyApplied = null;
       binding.bodyAppliedRendered = null;
       binding.titleOriginal = body.hasAttribute("title") ? body.getAttribute("title") : null;
@@ -3231,13 +3343,17 @@ h3 {
       binding.nameAppliedText = applied;
     }
     #applyBody(binding, value) {
-      if (!this.translateText || !binding.body || !binding.bodyEntries) return;
-      if (!binding.body.isConnected) return;
-      const current = inlineText(binding.bodyEntries);
-      if (current !== binding.bodyOriginalText && current !== binding.bodyAppliedRendered) return;
+      if (!binding.body || !binding.bodyEntries || !binding.body.isConnected) return;
+      if (!this.translateNames && !this.translateText) return;
+      if (!entriesIntact(binding.bodyEntries, binding.bodyApplied)) return;
+      if (binding.questionSurface && binding.bodyEntries.some((entry) => entry.kind === "name")) {
+        this.#applyQuestionSurfaceBody(binding, value);
+        return;
+      }
+      if (!this.translateText) return;
       const targets = this.#targetNamesFor(binding);
       const sourceName = binding.nameOriginalName ?? "";
-      const translated = value?.status === "ok" ? (binding.questionPanel ? translatePromptText(value, binding.bodyOriginalText, { sourceName }) : null) ?? translateAbilityText(value, binding.bodyOriginalText, {
+      const translated = value?.status === "ok" ? (binding.questionPanel || binding.questionSurface ? translatePromptText(value, binding.bodyOriginalText, { sourceName }) : null) ?? translateAbilityText(value, binding.bodyOriginalText, {
         sourceName,
         targets
       }) : null;
@@ -3260,13 +3376,77 @@ h3 {
         binding.titleApplied = translated;
       }
     }
+    /**
+     * The current decision surface wraps card names in buttons. Translate those
+     * buttons independently of the rules sentence so either setting can be
+     * toggled without flattening the link or losing the surrounding text.
+     */
+    #applyQuestionSurfaceBody(binding, value) {
+      const entries = binding.bodyEntries;
+      const sourceName = binding.nameOriginalName ?? "";
+      const nameEntries = entries.filter((entry) => entry.kind === "name");
+      const lastNamedIndex = entries.reduce(
+        (last, entry, index) => entry.kind === "name" ? index : last,
+        -1
+      );
+      const suffixEntries = entries.slice(lastNamedIndex + 1).filter((entry) => entry.kind !== "name");
+      const ok = value?.status === "ok";
+      const zhName = ok ? translatePromptCardName(value, sourceName) ?? translatedLabel(value) : null;
+      if (this.translateNames && zhName) {
+        const groups = /* @__PURE__ */ new Map();
+        for (const entry of nameEntries) {
+          const group = groups.get(entry.nameElement) ?? [];
+          group.push(entry);
+          groups.set(entry.nameElement, group);
+        }
+        for (const group of groups.values()) {
+          const original = group.map((entry) => entry.original ?? "").join("");
+          if (sourceName && original.replace(/\s+/g, " ").trim().toLowerCase() !== sourceName.replace(/\s+/g, " ").trim().toLowerCase()) {
+            continue;
+          }
+          for (let index = 0; index < group.length; index += 1) {
+            const entry = group[index];
+            const next = index === 0 ? replacePreservingWhitespace(entry.original ?? "", zhName) : "";
+            if (entry.node.nodeValue !== next) entry.node.nodeValue = next;
+          }
+        }
+      } else {
+        this.#restoreBodyEntries(binding, (entry) => entry.kind === "name");
+      }
+      if (this.translateText && suffixEntries.length > 0) {
+        const fullOriginal = entriesText(entries, true);
+        const fullTranslated = ok ? translatePromptText(value, fullOriginal, { sourceName }) : null;
+        let suffixTranslated = fullTranslated;
+        if (suffixTranslated && zhName && suffixTranslated.startsWith(zhName)) {
+          suffixTranslated = suffixTranslated.slice(zhName.length);
+        }
+        const plan = suffixTranslated ? planBodyUpdate(suffixEntries, suffixTranslated) : null;
+        if (plan) {
+          for (const { node, value: next } of plan) {
+            if (node.nodeValue !== next) node.nodeValue = next;
+          }
+        } else {
+          this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
+        }
+      } else {
+        this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
+      }
+      const applied = /* @__PURE__ */ new Map();
+      for (const entry of entries) {
+        if (entry.kind === "symbol") continue;
+        const next = entry.node.nodeValue ?? "";
+        if (next !== (entry.original ?? "")) applied.set(entry.node, next);
+      }
+      binding.bodyApplied = applied.size > 0 ? applied : null;
+      binding.bodyAppliedRendered = inlineText(entries);
+    }
     #targetNamesFor(binding) {
       const names = [];
       const push = (value) => {
         const clean = cleanTargetText(value);
         if (clean) names.push(clean);
       };
-      if (binding.questionPanel) return [];
+      if (binding.questionPanel || binding.questionSurface) return [];
       if (binding.spellDescription) {
         const tile = binding.root.closest("[data-stack-item-id]") ?? binding.root;
         for (const label of tile.querySelectorAll("span[title]")) {
@@ -4585,6 +4765,8 @@ h3 {
     { en: "Pending actions", zh: "待处理动作", where: GAME },
     { en: "Answer the prompt", zh: "回应提示", where: GAME },
     { en: "Answering", zh: "回应中", where: GAME },
+    { en: "The players are sideboarding.", zh: "牌手们正在替换备牌。", where: GAME },
+    { en: "Both players are sideboarding.", zh: "双方牌手正在替换备牌。", where: GAME },
     { en: "Waiting for", zh: "正在等待", where: GAME },
     { en: "Active turn.", zh: "当前是你的回合。", where: GAME },
     { en: "Cast or pass.", zh: "施放咒语或让过。", where: GAME },

@@ -146,6 +146,28 @@ test('prompt-shell titles use the same card-name translation', async () => {
   localizer.destroy();
 });
 
+test('new prompt card-name links are translated outside prompts and left to the stack localizer inside them', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface">
+        <p class="pk-question">
+          <button class="wr-surface-card-name" aria-label="Preview Lightning Bolt">Lightning Bolt</button>
+          <span>: Deal 3 damage.</span>
+        </p>
+      </div>
+      <article class="wr-turn-log">
+        <button class="wr-surface-card-name" aria-label="Preview Lightning Bolt">Lightning Bolt</button>
+      </article>
+    `,
+    values: { 'lightning bolt': okValue(lightningBolt) },
+  });
+  await settle();
+  const [prompt, log] = document.querySelectorAll('.wr-surface-card-name');
+  assert.equal(prompt.textContent, 'Lightning Bolt');
+  assert.equal(log.textContent, '闪电击');
+  localizer.destroy();
+});
+
 test('a React rewrite of a name node is treated as a new card and translated', async () => {
   const values = {
     'lightning bolt': okValue(lightningBolt),

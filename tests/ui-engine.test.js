@@ -574,3 +574,25 @@ test('the horizontal phase-selection strip keeps its original text and attribute
   assert.equal(doc.querySelector('#outside-first').textContent, '最前');
   assert.equal(doc.querySelector('#outside-first').getAttribute('title'), '最前');
 });
+
+test('the current decision surface translates its chrome and wait states', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-eyebrow">Your move</div>
+        <div class="pk-frame-foot">
+          <button id="decision-yes">Yes</button>
+          <button id="decision-no">No</button>
+        </div>
+        <p id="decision-sideboarding">Both players are sideboarding.</p>
+        <p id="decision-loop">Answer the loop shortcut proposal.</p>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('.pk-eyebrow').textContent, '轮到你行动');
+  assert.equal(doc.querySelector('#decision-yes').textContent, '是');
+  assert.equal(doc.querySelector('#decision-no').textContent, '否');
+  assert.equal(doc.querySelector('#decision-sideboarding').textContent, '双方牌手正在替换备牌。');
+  assert.equal(doc.querySelector('#decision-loop').textContent, '回应循环捷径提议。');
+});

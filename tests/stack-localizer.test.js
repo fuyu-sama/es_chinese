@@ -286,6 +286,54 @@ test('card-anchored rules questions translate the card name and the Forge prompt
   localizer.stop();
 });
 
+test('decision-surface prompts translate linked card names without flattening their buttons', async () => {
+  const prompt = 'Slimefoot and Squee: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.';
+  const chinese = '黏足与斯奎：如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。';
+  const { document, catalog, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question" class="pk-frame">
+        <div class="pk-title"><button type="button" aria-label="Preview Slimefoot and Squee">Slimefoot and Squee</button></div>
+        <p class="pk-question pk-body"><span></span><button type="button" class="wr-surface-card-name" aria-label="Preview Slimefoot and Squee">Slimefoot and Squee</button><span>: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.</span></p>
+        <div class="pk-frame-foot"><button>Yes</button><button>No</button></div>
+      </div>
+    `,
+    values: { 'slimefoot and squee': okValue(slimefootAndSquee) },
+  });
+  await settle();
+  localizer.flush();
+
+  const title = document.querySelector('.pk-title > button');
+  const question = document.querySelector('.pk-question');
+  const link = question.querySelector('.wr-surface-card-name');
+  assert.equal(title.textContent, '黏足与斯奎');
+  assert.equal(link.textContent, '黏足与斯奎');
+  assert.equal(question.querySelectorAll('.wr-surface-card-name').length, 1);
+  assert.equal(question.textContent, chinese);
+  assert.deepEqual(
+    [...document.querySelectorAll('.pk-frame-foot button')].map((button) => button.textContent),
+    ['Yes', 'No'],
+  );
+
+  localizer.setTranslateNames(false);
+  assert.equal(title.textContent, 'Slimefoot and Squee');
+  assert.equal(link.textContent, 'Slimefoot and Squee');
+  assert.equal(
+    question.textContent,
+    'Slimefoot and Squee：如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。',
+  );
+  localizer.setTranslateText(false);
+  assert.equal(
+    question.textContent,
+    'Slimefoot and Squee: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.',
+  );
+  localizer.setTranslateNames(true);
+  localizer.setTranslateText(true);
+  assert.equal(link.textContent, '黏足与斯奎');
+  assert.equal(question.textContent, chinese);
+  assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
 test('an unknown Forge question stays in English while its card title still translates', async () => {
   const prompt = 'Slimefoot and Squee: If a permanent leaves the battlefield, its owner may do the thing.';
   const { document, localizer } = boot({

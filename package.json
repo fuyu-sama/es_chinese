@@ -1,6 +1,6 @@
 {
   "name": "endstep-zh",
-  "version": "1.2.12",
+  "version": "1.2.13",
   "private": true,
   "type": "module",
   "description": "A userscript that localizes endstep.cc into Simplified Chinese.",

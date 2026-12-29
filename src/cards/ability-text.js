@@ -288,6 +288,16 @@ function promptCardName(value, faces, sourceName) {
   return { en: source, zh };
 }
 
+/** The Chinese label for the source card of a card-linked prompt. */
+export function translatePromptCardName(value, sourceName) {
+  if (!value || value.status !== 'ok' || !value.record || !value.record.hasZh) return null;
+  const record = value.record;
+  const faces = value.faceIndex === null || value.faceIndex === undefined
+    ? record.faces ?? []
+    : [record.faces[value.faceIndex]].filter(Boolean);
+  return promptCardName(value, faces, sourceName)?.zh ?? null;
+}
+
 /**
  * Translate a card-linked Forge prompt that is not card Oracle text. These
  * questions use a fixed rules reminder, usually repeated after the source
