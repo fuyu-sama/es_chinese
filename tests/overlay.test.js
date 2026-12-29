@@ -9,58 +9,8 @@ import { CardOverlay } from '../src/cards/overlay.js';
 import { fable, lightningBolt, untranslatedCard } from './fixtures.js';
 import { makeDom } from './helpers.js';
 
-function setup({ resolveNativePreview = null } = {}) {
-  const dom = makeDom();
-  const window = dom.window;
-  const document = window.document;
-  const anchor = document.createElement('button');
-  anchor.textContent = 'anchor';
-  anchor.getBoundingClientRect = () => ({
-    left: 420,
-    right: 460,
-    top: 300,
-    bottom: 350,
-    width: 40,
-    height: 50,
-    x: 420,
-    y: 300,
-    toJSON() {},
-  });
-  document.body.append(anchor);
-  let retries = 0;
-  let hidden = 0;
-  const overlay = new CardOverlay({
-    document,
-    window,
-    onRetry: () => {
-      retries += 1;
-    },
-    onHide: () => {
-      hidden += 1;
-    },
-    resolveNativePreview,
-  });
-  return {
-    dom,
-    window,
-    document,
-    anchor,
-    overlay,
-    get retries() {
-      return retries;
-    },
-    get hidden() {
-      return hidden;
-    },
-  };
-}
-
 function okValue(item, requested = item.name) {
   return resolutionToValue(resolveName([buildRecord(item)], requested));
-}
-
-function bodyText(overlay) {
-  return overlay.panel.querySelector('.body')?.textContent ?? '';
 }
 
 function makeRect(left, top, width, height) {
@@ -77,112 +27,166 @@ function makeRect(left, top, width, height) {
   };
 }
 
-function addNativePreview(document, cardRect, placementRect = cardRect) {
+function addNativePreview(document, {
+  cardRect = makeRect(100, 20, 336, 468),
+  containerRect = cardRect,
+  role = 'tooltip',
+} = {}) {
   const container = document.createElement('div');
   container.setAttribute('data-variant', 'anchored');
-  container.setAttribute('role', 'tooltip');
+  container.setAttribute('role', role);
+  container.style.width = `${containerRect.width}px`;
+  container.style.gap = '4px';
+  container.getBoundingClientRect = () => containerRect;
   const image = document.createElement('img');
   image.setAttribute('data-testid', 'card-img');
   image.setAttribute('alt', 'Lightning Bolt');
   image.getBoundingClientRect = () => cardRect;
-  container.getBoundingClientRect = () => placementRect;
   container.append(image);
   document.body.append(container);
   return {
     container,
     cardElement: image,
     cardRect,
-    placementRect,
-    isTooltip: true,
+    placementRect: containerRect,
+    isTooltip: role === 'tooltip',
   };
 }
 
-test('openLoading mounts a shadow-hosted panel and then shows Chinese card text', () => {
-  const { overlay, anchor, document } = setup();
-  overlay.openLoading('Lightning Bolt', anchor);
+function setup({
+  preview = 'default',
+  previewOptions = null,
+  viewportWidth = 1500,
+  viewportHeight = 1000,
+} = {}) {
+  const dom = makeDom();
+  const window = dom.window;
+  const document = window.document;
+  Object.defineProperty(window, 'innerWidth', { value: viewportWidth, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: viewportHeight, configurable: true });
+  let hidden = 0;
+  const resolve = preview === null
+    ? null
+    : addNativePreview(document, previewOptions ?? undefined);
+  const overlay = new CardOverlay({
+    document,
+    window,
+    onHide: () => {
+      hidden += 1;
+    },
+    resolveNativePreview: () => resolve,
+  });
+  return {
+    dom,
+    window,
+    document,
+    preview: resolve,
+    overlay,
+    get hidden() {
+      return hidden;
+    },
+  };
+}
+
+function bodyText(overlay) {
+  return overlay.panel.querySelector('.body')?.textContent ?? '';
+}
+
+test('openLoading docks a shadow-hosted panel to the right and then shows Chinese text', () => {
+  const { overlay, document, preview } = setup();
+  overlay.openLoading('Lightning Bolt');
   assert.equal(overlay.host.isConnected, true);
+  assert.equal(overlay.host.parentElement, preview.container);
+  assert.equal(document.querySelector('[data-es-zh-overlay]'), overlay.host);
   assert.equal(overlay.panel.hidden, false);
   assert.match(bodyText(overlay), /正在向 mtgch 获取中文译文/);
 
-  overlay.setValue('Lightning Bolt', okValue(lightningBolt), anchor);
+  overlay.setValue('Lightning Bolt', okValue(lightningBolt));
   assert.match(bodyText(overlay), /瞬间/);
   assert.match(bodyText(overlay), /闪电击对任意一个目标造成3点伤害/);
   assert.equal(overlay.panel.querySelector('img'), null);
+  assert.equal(overlay.panel.querySelector('button'), null);
+});
+
+test('the native preview expands by the translation pane width without covering the card', () => {
+  const { overlay, preview } = setup();
+  overlay.openLoading('Lightning Bolt');
+  overlay.setValue('Lightning Bolt', okValue(lightningBolt));
+
+  assert.equal(preview.container.children.length, 2);
+  assert.equal(preview.container.children[0], preview.cardElement);
+  assert.equal(preview.container.children[1], overlay.host);
+  assert.equal(preview.container.style.minWidth, '720px');
+  assert.equal(overlay.host.style.width, '380px');
+  assert.equal(overlay.host.style.height, '468px');
+  assert.match(overlay.host.style.cssText, /pointer-events:\s*none/);
+  assert.equal(preview.container.style.marginLeft, '');
+  assert.equal(preview.cardElement.getBoundingClientRect().width, 336);
+});
+
+test('the expanded preview shifts left instead of running past the right edge', () => {
+  const { overlay, preview } = setup({
+    previewOptions: { cardRect: makeRect(500, 20, 336, 468) },
+    viewportWidth: 900,
+  });
+  overlay.openLoading('Lightning Bolt');
+  assert.equal(preview.container.style.minWidth, '720px');
+  assert.equal(preview.container.style.marginLeft, '-332px');
+});
+
+test('a pinned dialog expands after its existing details', () => {
+  const { overlay, preview } = setup({
+    previewOptions: {
+      cardRect: makeRect(200, 50, 336, 468),
+      containerRect: makeRect(200, 50, 600, 468),
+      role: 'dialog',
+    },
+  });
+  overlay.openLoading('Lightning Bolt');
+  assert.equal(preview.container.style.minWidth, '984px');
+  assert.equal(overlay.host.style.width, '380px');
+  assert.equal(overlay.host.style.height, '468px');
 });
 
 test('a full DFC lookup shows both faces, while a face lookup shows only that face', () => {
-  const { overlay, anchor } = setup();
-  overlay.openLoading(fable.name, anchor);
-  overlay.setValue(fable.name, okValue(fable), anchor);
+  const { overlay } = setup();
+  overlay.openLoading(fable.name);
+  overlay.setValue(fable.name, okValue(fable));
   assert.equal(overlay.panel.querySelectorAll('.face').length, 2);
   assert.match(bodyText(overlay), /破镜奇谭/);
   assert.match(bodyText(overlay), /奇奇几奇映影/);
   assert.match(bodyText(overlay), /结界生物～鬼怪/);
 
-  overlay.setValue(fable.name, okValue(fable, 'Reflection of Kiki-Jiki'), anchor);
+  overlay.setValue(fable.name, okValue(fable, 'Reflection of Kiki-Jiki'));
   assert.equal(overlay.panel.querySelectorAll('.face').length, 1);
   assert.match(bodyText(overlay), /结界生物～鬼怪/);
   assert.doesNotMatch(bodyText(overlay), /学问指示物/);
 });
 
 test('missing, ambiguous, untranslated and failed lookups each have a clear state', () => {
-  const { overlay, anchor } = setup();
-  overlay.openLoading('Unknown', anchor);
-  overlay.setValue('Unknown', { status: 'missing' }, anchor);
+  const { overlay } = setup();
+  overlay.openLoading('Unknown');
+  overlay.setValue('Unknown', { status: 'missing' });
   assert.match(bodyText(overlay), /没有找到与这张牌名称完全一致/);
 
-  overlay.setValue('Unknown', { status: 'ambiguous' }, anchor);
+  overlay.setValue('Unknown', { status: 'ambiguous' });
   assert.match(bodyText(overlay), /无法确定当前是哪一张/);
 
   const record = buildRecord(untranslatedCard);
-  overlay.setValue('Unknown', { status: 'untranslated', record, faceIndex: null }, anchor);
+  overlay.setValue('Unknown', { status: 'untranslated', record, faceIndex: null });
   assert.match(bodyText(overlay), /暂未提供中文译文/);
   assert.match(bodyText(overlay), /Do the thing\./);
 
-  overlay.setValue('Unknown', { status: 'error', error: { code: 'network' } }, anchor);
+  overlay.setValue('Unknown', { status: 'error', error: { code: 'network' } });
   assert.match(bodyText(overlay), /无法连接 mtgch/);
+  assert.match(bodyText(overlay), /移开后再悬停可自动重试/);
 
-  overlay.setValue('Unknown', { status: 'error', error: { code: 'gm_unavailable' } }, anchor);
+  overlay.setValue('Unknown', { status: 'error', error: { code: 'gm_unavailable' } });
   assert.match(bodyText(overlay), /没有向脚本提供跨域请求 API/);
 });
 
-test('retry and close buttons invoke their callbacks, and pinning keeps the panel open', () => {
-  const context = setup();
-  const { overlay, anchor } = context;
-  overlay.openLoading('Lightning Bolt', anchor);
-  overlay.setValue('Lightning Bolt', { status: 'error', error: { code: 'server' } }, anchor);
-  const retry = overlay.panel.querySelector('.retry');
-  retry.click();
-  assert.equal(context.retries, 1);
-  assert.match(bodyText(overlay), /正在向 mtgch 获取中文译文/);
-
-  overlay.setValue('Lightning Bolt', okValue(lightningBolt), anchor);
-  const pin = [...overlay.panel.querySelectorAll('button')].find((button) => button.textContent === '固定');
-  pin.click();
-  assert.equal(overlay.pinned, true);
-  overlay.hide();
-  assert.equal(overlay.panel.hidden, false);
-  assert.equal(overlay.isOpen(), true);
-
-  const close = [...overlay.panel.querySelectorAll('button')].find((button) => button.textContent === '关闭');
-  close.click();
-  assert.equal(overlay.panel.hidden, true);
-  assert.equal(overlay.isOpen(), false);
-  assert.equal(context.hidden, 1);
-});
-
-test('Escape closes the panel when its button has focus', () => {
-  const { overlay, window, anchor } = setup();
-  overlay.openLoading('Lightning Bolt', anchor);
-  overlay.setValue('Lightning Bolt', okValue(lightningBolt), anchor);
-  const event = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
-  overlay.panel.querySelector('button').dispatchEvent(event);
-  assert.equal(event.defaultPrevented, true);
-  assert.equal(overlay.isOpen(), false);
-});
-
 test('response text is rendered as text, never as HTML', () => {
-  const { overlay, anchor } = setup();
+  const { overlay } = setup();
   const item = {
     ...lightningBolt,
     zhs_oracle: {
@@ -190,100 +194,51 @@ test('response text is rendered as text, never as HTML', () => {
       oracle_text: '<img src="https://example.com/x" onerror="alert(1)">',
     },
   };
-  overlay.openLoading('Lightning Bolt', anchor);
-  overlay.setValue('Lightning Bolt', okValue(item), anchor);
+  overlay.openLoading('Lightning Bolt');
+  overlay.setValue('Lightning Bolt', okValue(item));
   const body = overlay.panel.querySelector('.body');
   assert.equal(body.querySelector('img'), null);
   assert.match(body.textContent, /<img src="https:\/\/example\.com\/x"/);
 });
 
-test('positioning flips to the other side and clamps inside the viewport', () => {
-  const { overlay, anchor, window } = setup();
-  Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
-  overlay.openLoading('Lightning Bolt', anchor);
-  overlay.panel.getBoundingClientRect = () => ({
-    width: 300,
-    height: 200,
-    left: 0,
-    top: 0,
-    right: 300,
-    bottom: 200,
-    x: 0,
-    y: 0,
-    toJSON() {},
-  });
+test('removing the preview closes and restores the window; mounting a value keeps the pane docked', () => {
+  const context = setup();
+  const { overlay, preview, document } = context;
+  const originalMinWidth = preview.container.style.minWidth;
+  const originalMarginLeft = preview.container.style.marginLeft;
+  overlay.openLoading('Lightning Bolt');
+  overlay.setValue('Lightning Bolt', okValue(lightningBolt));
+  assert.equal(overlay.isOpen(), true);
+  assert.equal(overlay.host.parentElement, preview.container);
+
+  overlay.resolveNativePreview = () => null;
   overlay.reposition();
-  assert.equal(overlay.panel.style.left, '108px');
-  assert.equal(overlay.panel.style.top, '188px');
+  assert.equal(overlay.isOpen(), false);
+  assert.equal(context.hidden, 1);
+  assert.equal(overlay.host.isConnected, false);
+  assert.equal(preview.container.style.minWidth, originalMinWidth);
+  assert.equal(preview.container.style.marginLeft, originalMarginLeft);
+
+  const newPreview = addNativePreview(document);
+  overlay.resolveNativePreview = () => newPreview;
+  overlay.openLoading('Lightning Bolt');
+  assert.equal(overlay.host.parentElement, newPreview.container);
 });
 
-test('a native large card preview is mirrored at its right edge and same size', () => {
-  const context = setup();
-  const { overlay, anchor, window, document } = context;
-  Object.defineProperty(window, 'innerWidth', { value: 1500, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
-  const preview = addNativePreview(document, makeRect(416, 14.4375, 336, 468));
-  overlay.resolveNativePreview = () => preview;
-
-  overlay.openLoading('Lightning Bolt', anchor);
-  assert.equal(overlay.panel.classList.contains('card-sized'), true);
-  assert.equal(overlay.panel.style.width, '336px');
-  assert.equal(overlay.panel.style.height, '468px');
-  assert.equal(overlay.panel.style.maxHeight, 'none');
-  assert.equal(overlay.panel.classList.contains('preview-enter'), true);
-  assert.equal(overlay.panel.style.left, '764px');
-  assert.equal(overlay.panel.style.top, '14.4375px');
-  assert.equal(overlay.panel.hidden, false);
+test('openLoading renders nothing without a native preview', () => {
+  const context = setup({ preview: null });
+  const { overlay } = context;
+  overlay.openLoading('Lightning Bolt');
+  assert.equal(overlay.isOpen(), false);
+  assert.equal(overlay.host.isConnected, false);
+  assert.equal(context.hidden, 1);
 });
 
-test('the matched translation box moves to the left only when the right side has no room', () => {
-  const context = setup();
-  const { overlay, anchor, window, document } = context;
-  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
-  const preview = addNativePreview(document, makeRect(600, 100, 336, 468));
-  overlay.resolveNativePreview = () => preview;
-  overlay.openLoading('Lightning Bolt', anchor);
-  assert.equal(overlay.panel.style.width, '336px');
-  assert.equal(overlay.panel.style.left, '252px');
-  assert.equal(overlay.panel.style.top, '100px');
-});
-
-test('a pinned preview leaves room for the site details to the right of the card', () => {
-  const context = setup();
-  const { overlay, anchor, window, document } = context;
-  Object.defineProperty(window, 'innerWidth', { value: 1500, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
-  const cardRect = makeRect(200, 50, 336, 468);
-  const preview = addNativePreview(document, cardRect, makeRect(200, 50, 600, 468));
-  preview.container.setAttribute('role', 'dialog');
-  preview.isTooltip = false;
-  overlay.resolveNativePreview = () => preview;
-  overlay.openLoading('Lightning Bolt', anchor);
-  assert.equal(overlay.panel.style.width, '336px');
-  assert.equal(overlay.panel.style.height, '468px');
-  assert.equal(overlay.panel.style.left, '812px');
-  assert.equal(overlay.panel.style.top, '50px');
-});
-
-test('a preview mounted after opening resizes the box, and loading a value keeps the native anchor', () => {
-  const context = setup();
-  const { overlay, anchor, window, document } = context;
-  Object.defineProperty(window, 'innerWidth', { value: 1400, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
-  let preview = null;
-  overlay.resolveNativePreview = () => preview;
-  overlay.openLoading('Lightning Bolt', anchor);
-  assert.equal(overlay.panel.classList.contains('card-sized'), false);
-  assert.equal(overlay.panel.style.width, '');
-
-  preview = addNativePreview(document, makeRect(300, 80, 336, 468));
-  overlay.refreshPreviewAnchor();
-  assert.equal(overlay.panel.style.width, '336px');
-  assert.equal(overlay.panel.style.left, '648px');
-  overlay.setValue('Lightning Bolt', okValue(lightningBolt), anchor);
-  assert.equal(overlay.panel.style.width, '336px');
-  assert.equal(overlay.panel.style.left, '648px');
-  assert.equal(overlay.panel.style.height, '468px');
+test('a detached pane is reattached into the same preview window', () => {
+  const { overlay, preview } = setup();
+  overlay.openLoading('Lightning Bolt');
+  overlay.host.remove();
+  assert.equal(overlay.host.parentElement, null);
+  assert.equal(overlay.refreshPreviewAnchor(), true);
+  assert.equal(overlay.host.parentElement, preview.container);
 });

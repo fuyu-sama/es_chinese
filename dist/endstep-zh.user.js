@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.8
+// @version      1.2.9
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1310,18 +1310,17 @@
   --accent: #8b5a12;
   --accent-soft: #f6e8cb;
   --shadow: 0 18px 50px rgba(20, 14, 5, 0.28);
-  position: fixed;
-  top: 0;
-  left: 0;
+  position: relative;
   box-sizing: border-box;
-  width: min(390px, calc(100vw - 24px));
-  max-height: min(72vh, 640px);
+  width: 100%;
+  height: 100%;
+  max-height: none;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  pointer-events: auto;
+  pointer-events: none;
   background: var(--background);
   color: var(--foreground);
   border: 1px solid var(--border);
@@ -1483,12 +1482,31 @@ h3 {
   color: var(--quiet);
   font-size: 11px;
 }
-@keyframes es-card-preview-in {
-  0% { opacity: 0; transform: scale(0.95); }
-  100% { opacity: 1; transform: scale(1); }
+.panel.docked {
+  box-shadow: none;
+  font-size: 14px;
 }
-.panel.preview-enter {
-  animation: es-card-preview-in 150ms ease-out both;
+.panel.docked h2 { font-size: 1.38em; line-height: 1.3; }
+.panel.docked .original-name { font-size: 0.79em; line-height: 1.4; }
+.panel.docked h3 { font-size: 1.07em; line-height: 1.35; }
+.panel.docked .type { font-size: 0.93em; }
+.panel.docked .text { font-size: 1em; line-height: 1.55; }
+.panel.docked .status { font-size: 1em; }
+.panel.docked .fallback,
+.panel.docked .hint,
+.panel.docked .source-note,
+.panel.docked .footer { font-size: 0.82em; line-height: 1.45; }
+.panel.docked .body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: auto;
+  scrollbar-gutter: auto;
+}
+.panel.docked .face { flex: 0 0 auto; }
+.panel.docked .footer {
+  margin-top: auto;
+  padding-top: 8px;
 }
 `;
   function element(document2, tag, className, text) {
@@ -1501,55 +1519,35 @@ h3 {
     constructor({
       document: document2,
       window: window2,
-      onRetry = () => {
-      },
       onHide = () => {
       },
       resolveNativePreview = null
     }) {
       this.document = document2;
       this.window = window2;
-      this.onRetry = onRetry;
       this.onHide = onHide;
       this.resolveNativePreview = resolveNativePreview;
       this.host = document2.createElement("div");
       this.host.setAttribute("data-es-zh-owned", "");
       this.host.setAttribute("data-es-zh-overlay", "");
-      this.host.style.cssText = [
-        "all: initial",
-        "position: fixed",
-        "top: 0",
-        "left: 0",
-        "width: 0",
-        "height: 0",
-        "z-index: 2147483646",
-        "pointer-events: none"
-      ].join(";");
       this.shadow = this.host.attachShadow({ mode: "open" });
       const style = document2.createElement("style");
       style.textContent = OVERLAY_CSS;
       this.shadow.append(style);
-      this.panel = element(document2, "section", "panel");
+      this.panel = element(document2, "section", "panel docked");
       this.panel.hidden = true;
       this.panel.setAttribute("role", "region");
       this.panel.setAttribute("aria-label", "卡牌中文译文");
       this.panel.setAttribute("aria-live", "polite");
       this.shadow.append(this.panel);
       this.current = null;
-      this.fallbackElement = null;
-      this.fallbackRect = null;
       this.nativeMatch = null;
-      this.pinned = false;
+      this.dockedContainer = null;
+      this.dockedMeta = null;
       this.repositionScheduled = false;
       this.viewportHandler = () => this.scheduleReposition();
       window2.addEventListener?.("resize", this.viewportHandler, { passive: true });
       window2.addEventListener?.("scroll", this.viewportHandler, true);
-      this.#installPropagationGuards();
-    }
-    mount() {
-      if (!this.host.isConnected) {
-        (this.document.body ?? this.document.documentElement).append(this.host);
-      }
     }
     isOpen() {
       return Boolean(this.current) && !this.panel.hidden;
@@ -1560,31 +1558,17 @@ h3 {
     containsEvent(event) {
       return Boolean(event.composedPath?.().includes(this.host));
     }
-    /**
-     * True while the reader is deliberately using the panel: pinned, hovering
-     * it, or focused inside it. Used to keep an already-open translation box
-     * usable when the site's big preview closes because the pointer moved away
-     * from the card.
-     */
-    isInteracting() {
-      if (this.pinned) return true;
-      try {
-        if (this.host.matches?.(":hover")) return true;
-      } catch {
-      }
-      if (this.shadow?.activeElement) return true;
-      const active = this.document.activeElement;
-      return Boolean(active && (active === this.host || this.host.contains(active)));
-    }
-    openLoading(name, anchorElement) {
-      this.mount();
+    openLoading(name) {
+      this.#releaseDocked();
+      this.panel.hidden = true;
       this.current = { name, token: Symbol(name) };
-      this.fallbackElement = anchorElement;
-      this.fallbackRect = this.#safeRect(anchorElement);
       this.nativeMatch = null;
-      this.pinned = false;
-      this.#refreshNativePreview();
       this.#clearPanelSize();
+      if (!this.#refreshNativePreview()) {
+        this.current = null;
+        this.onHide();
+        return;
+      }
       this.panel.hidden = false;
       this.#renderHeader(name);
       const body = element(this.document, "div", "body");
@@ -1594,15 +1578,9 @@ h3 {
       this.#renderFooter(body);
       this.#replaceBody(body);
       this.reposition();
-      if (this.panel.classList.contains("card-sized")) this.#restartEnterAnimation();
     }
-    setValue(name, value, anchorElement) {
+    setValue(name, value) {
       if (!this.current || this.current.name !== name) return;
-      if (anchorElement) {
-        this.fallbackElement = anchorElement;
-        const rect = this.#safeRect(anchorElement);
-        if (rect) this.fallbackRect = rect;
-      }
       this.panel.hidden = false;
       this.#renderHeader(name, value);
       const body = element(this.document, "div", "body");
@@ -1622,20 +1600,14 @@ h3 {
       this.#replaceBody(body);
       this.reposition();
     }
-    hide(force = false) {
+    hide() {
       if (!this.current) return;
-      if (this.pinned && !force) return;
       this.current = null;
-      this.fallbackElement = null;
-      this.fallbackRect = null;
       this.nativeMatch = null;
-      this.pinned = false;
       this.panel.hidden = true;
       this.panel.replaceChildren();
       this.#clearPanelSize();
-      this.panel.style.left = "";
-      this.panel.style.top = "";
-      this.panel.classList.remove("preview-enter");
+      this.#releaseDocked();
       this.onHide();
     }
     /**
@@ -1644,9 +1616,12 @@ h3 {
      */
     refreshPreviewAnchor() {
       if (!this.current || this.panel.hidden) return false;
-      const found = this.#refreshNativePreview();
-      this.reposition();
-      return found;
+      if (!this.#refreshNativePreview()) {
+        this.hide();
+        return false;
+      }
+      this.#placeCard();
+      return true;
     }
     scheduleReposition() {
       if (this.repositionScheduled) return;
@@ -1663,117 +1638,103 @@ h3 {
     }
     reposition() {
       if (!this.current || this.panel.hidden) return;
-      const margin = 12;
-      const gap = 12;
-      const viewportWidth = Number(this.window.innerWidth) || 0;
-      const viewportHeight = Number(this.window.innerHeight) || 0;
-      if (viewportWidth <= 0 || viewportHeight <= 0) return;
-      this.#refreshNativePreview();
-      let width;
-      let height;
-      let placementRect;
-      let anchorTop;
-      if (this.nativeMatch) {
-        const { cardRect, placementRect: nativePlacement } = this.nativeMatch;
-        if (!cardRect) return;
-        width = cardRect.width;
-        height = cardRect.height;
-        placementRect = nativePlacement ?? cardRect;
-        anchorTop = cardRect.top;
-        this.#applyCardSize(width, height);
-      } else {
-        const fallback = this.fallbackElement?.isConnected ? this.#safeRect(this.fallbackElement) : this.fallbackRect;
-        if (!fallback) return;
-        placementRect = fallback;
-        anchorTop = fallback.top;
-        if (this.#isLargeCardImage(this.fallbackElement, fallback)) {
-          width = fallback.width;
-          height = fallback.height;
-          this.#applyCardSize(width, height);
-        } else {
-          this.#clearPanelSize();
-          this.panel.style.left = "0px";
-          this.panel.style.top = "0px";
-          const panelRect = this.panel.getBoundingClientRect();
-          width = panelRect.width || 390;
-          height = panelRect.height || 260;
-        }
+      if (!this.#refreshNativePreview()) {
+        this.hide();
+        return;
       }
-      let left;
-      if (placementRect.right + gap + width <= viewportWidth - margin) {
-        left = placementRect.right + gap;
-      } else if (placementRect.left - gap - width >= margin) {
-        left = placementRect.left - gap - width;
-      } else {
-        left = clamp(placementRect.left, margin, Math.max(margin, viewportWidth - width - margin));
-      }
-      const top = clamp(anchorTop, margin, Math.max(margin, viewportHeight - height - margin));
-      this.panel.style.left = `${left}px`;
-      this.panel.style.top = `${top}px`;
+      this.#placeCard();
     }
     #refreshNativePreview() {
-      if (!this.current || typeof this.resolveNativePreview !== "function") return false;
+      if (!this.current || typeof this.resolveNativePreview !== "function") {
+        this.nativeMatch = null;
+        return false;
+      }
       const match = this.resolveNativePreview(this.current.name);
-      if (!match?.cardElement?.isConnected) return false;
+      if (!match?.cardElement?.isConnected || !match.cardRect) {
+        this.nativeMatch = null;
+        return false;
+      }
       this.nativeMatch = match;
       return true;
     }
-    #applyCardSize(width, height) {
-      this.panel.classList.add("card-sized");
-      this.panel.style.width = `${width}px`;
-      this.panel.style.height = `${height}px`;
-      this.panel.style.maxHeight = "none";
+    #placeCard() {
+      const container = this.nativeMatch?.container;
+      const cardRect = this.nativeMatch?.cardRect;
+      if (!container || !cardRect) return;
+      if (this.dockedContainer !== container) {
+        this.#releaseDocked();
+        this.dockedContainer = container;
+        this.dockedMeta = {
+          baseWidth: container.getBoundingClientRect().width || cardRect.width,
+          originalMinWidth: container.style.minWidth,
+          originalMarginLeft: container.style.marginLeft,
+          appliedShift: 0
+        };
+      }
+      const meta = this.dockedMeta;
+      if (this.host.parentElement !== container) container.append(this.host);
+      let gap = 4;
+      try {
+        const style = this.window.getComputedStyle?.(container);
+        const measured = Number.parseFloat(style?.columnGap || style?.gap || "");
+        if (Number.isFinite(measured)) gap = Math.max(0, measured);
+      } catch {
+      }
+      const inlineWidth = Number.parseFloat(container.style.width);
+      const baseWidth = Number.isFinite(inlineWidth) && inlineWidth > 0 ? inlineWidth : meta.baseWidth;
+      const viewportWidth = Number(this.window.innerWidth) || 0;
+      const margin = 12;
+      const available = viewportWidth > 0 ? viewportWidth - baseWidth - gap - margin * 2 : 380;
+      const panelWidth = Math.max(220, Math.min(380, available));
+      this.host.style.cssText = [
+        "display:block",
+        "position:relative",
+        "flex:0 0 auto",
+        `width:${panelWidth}px`,
+        `height:${cardRect.height}px`,
+        "min-width:0",
+        "pointer-events:none"
+      ].join(";");
+      const totalWidth = baseWidth + gap + panelWidth;
+      container.style.minWidth = `${totalWidth}px`;
+      if (viewportWidth > 0) {
+        const rect = container.getBoundingClientRect();
+        const baseLeft = rect.left - meta.appliedShift;
+        const maximumLeft = Math.max(margin, viewportWidth - margin - totalWidth);
+        const desiredLeft = Math.min(Math.max(baseLeft, margin), maximumLeft);
+        const shift = desiredLeft - baseLeft;
+        meta.appliedShift = shift;
+        const originalMargin = Number.parseFloat(meta.originalMarginLeft) || 0;
+        container.style.marginLeft = Math.abs(shift) > 0.5 ? `${originalMargin + shift}px` : meta.originalMarginLeft;
+      }
+      const baseSize = Math.min(16, Math.max(10, panelWidth * (14 / 380)));
+      this.panel.style.fontSize = `${baseSize}px`;
+      this.#fitCardText(baseSize);
+    }
+    #fitCardText(baseSize) {
+      const body = this.panel.querySelector(":scope > .body");
+      if (!body) return;
+      let size = baseSize;
+      while (size > 6.5 && body.clientHeight > 0 && body.scrollHeight > body.clientHeight + 1) {
+        size = Math.max(6.5, size - 0.25);
+        this.panel.style.fontSize = `${size}px`;
+      }
     }
     #clearPanelSize() {
-      this.panel.classList.remove("card-sized");
-      this.panel.classList.remove("preview-enter");
-      this.panel.style.width = "";
-      this.panel.style.height = "";
-      this.panel.style.maxHeight = "";
+      this.panel.style.fontSize = "";
     }
-    #restartEnterAnimation() {
-      this.panel.classList.remove("preview-enter");
-      void this.panel.offsetWidth;
-      this.panel.classList.add("preview-enter");
-    }
-    #isLargeCardImage(element3, rect) {
-      if (!element3?.matches?.(CARD_IMAGE_SELECTOR)) return false;
-      if (rect.width < 180 || rect.height < 240) return false;
-      const ratio = rect.width / rect.height;
-      return ratio > 0.45 && ratio < 1.05;
-    }
-    #safeRect(element3) {
-      try {
-        const rect = element3.getBoundingClientRect();
-        if (!rect || rect.width === 0 && rect.height === 0) return null;
-        return {
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          width: rect.width,
-          height: rect.height
-        };
-      } catch {
-        return null;
+    #releaseDocked() {
+      if (this.dockedContainer && this.dockedMeta) {
+        this.dockedContainer.style.minWidth = this.dockedMeta.originalMinWidth;
+        this.dockedContainer.style.marginLeft = this.dockedMeta.originalMarginLeft;
       }
-    }
-    #installPropagationGuards() {
-      this.panel.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.hide(true);
-      });
-      const stop = (event) => event.stopPropagation();
-      for (const type of ["click", "pointerdown", "keydown", "wheel"]) {
-        this.panel.addEventListener(type, stop);
-      }
+      this.host.remove();
+      this.dockedContainer = null;
+      this.dockedMeta = null;
     }
     #renderHeader(name, value) {
       const top = element(this.document, "div", "top");
       const copy = element(this.document, "div", "top-copy");
-      copy.append(element(this.document, "div", "kicker", "中文卡牌译文"));
       let title = name;
       let original = name;
       if (value?.status === "ok" && value.record) {
@@ -1784,23 +1745,7 @@ h3 {
       if (original && original !== title) {
         copy.append(element(this.document, "div", "original-name", `原文：${original}`));
       }
-      const actions = element(this.document, "div", "actions");
-      const pin = element(this.document, "button", "", this.pinned ? "已固定" : "固定");
-      pin.type = "button";
-      pin.setAttribute("aria-pressed", String(this.pinned));
-      pin.setAttribute("aria-label", this.pinned ? "取消固定译文" : "固定译文");
-      pin.addEventListener("click", () => {
-        this.pinned = !this.pinned;
-        pin.textContent = this.pinned ? "已固定" : "固定";
-        pin.setAttribute("aria-pressed", String(this.pinned));
-        pin.setAttribute("aria-label", this.pinned ? "取消固定译文" : "固定译文");
-      });
-      const close = element(this.document, "button", "", "关闭");
-      close.type = "button";
-      close.setAttribute("aria-label", "关闭卡牌译文");
-      close.addEventListener("click", () => this.hide(true));
-      actions.append(pin, close);
-      top.append(copy, actions);
+      top.append(copy);
       this.panel.replaceChildren(top);
     }
     #panelTitle(value) {
@@ -1830,15 +1775,12 @@ h3 {
           "status",
           `译文暂时获取失败。${hint}`
         ));
-        const row = element(this.document, "div", "retry-row");
-        const retry = element(this.document, "button", "retry", "重试");
-        retry.type = "button";
-        retry.addEventListener("click", () => {
-          this.setLoading(name);
-          this.onRetry(name);
-        });
-        row.append(retry);
-        body.append(row);
+        body.append(element(
+          this.document,
+          "p",
+          "hint",
+          "移开后再悬停可自动重试。"
+        ));
         return;
       }
       if (value.status === "missing") {
@@ -1903,25 +1845,13 @@ h3 {
           "部分或全部文本取自中文印刷版；规范 Oracle 译文缺失时以此补充。"
         ));
       }
-      if (value.record.faces.some((face) => face.enType || face.enText)) {
-        const details = element(this.document, "details", "original");
-        details.append(element(this.document, "summary", "", "查看英文原文"));
-        for (const face of value.record.faces) {
-          const original = element(this.document, "div", "original-face");
-          original.append(element(this.document, "h4", "", face.enName));
-          if (face.enType) original.append(element(this.document, "p", "type", face.enType));
-          if (face.enText) original.append(element(this.document, "p", "text", face.enText));
-          details.append(original);
-        }
-        body.append(details);
-      }
     }
     #renderFooter(body) {
       body.append(element(
         this.document,
         "div",
         "footer",
-        "译文来源：mtgch.com · 实时获取"
+        "译文来源：mtgch.com"
       ));
     }
   };
@@ -1999,6 +1929,9 @@ h3 {
     }
     return false;
   }
+  function containerTextWithoutOwnUi(container) {
+    return [...container.children].filter((child) => !child.hasAttribute?.("data-es-zh-owned")).map((child) => child.textContent ?? "").join(" ");
+  }
   function findNativeCardPreview(document2, names) {
     const aliases = normalizedSet(names);
     if (aliases.size === 0) return null;
@@ -2016,7 +1949,7 @@ h3 {
       const altMatches = images.filter((image) => aliases.has(normalizeName(image.alt)));
       const ariaLabel = container.getAttribute("aria-label") ?? "";
       const labelMatched = labelMatches(ariaLabel, aliases);
-      const textMatched = images.length === 0 && textMatches(container.textContent ?? "", aliases);
+      const textMatched = images.length === 0 && textMatches(containerTextWithoutOwnUi(container), aliases);
       if (altMatches.length === 0 && !labelMatched && !textMatched) continue;
       let cardElement = null;
       let cardRect = null;
@@ -2133,7 +2066,6 @@ h3 {
       this.overlay = new CardOverlay({
         document: document2,
         window: window2,
-        onRetry: (name) => this.#retryActive(name),
         onHide: () => this.#onOverlayHidden(),
         resolveNativePreview: (name) => this.#resolveNativePreview(name)
       });
@@ -2285,7 +2217,7 @@ h3 {
         if (!element3.isConnected || !binding.node.isConnected) this.bindings.delete(element3);
       }
       if (this.active?.anchorElement && !this.active.anchorElement.isConnected) {
-        this.#hideNow(true);
+        this.#hideNow();
       }
     }
     /** Re-fetch current names after the caller has cleared the catalog cache. */
@@ -2306,7 +2238,7 @@ h3 {
       for (const name of names.values()) {
         tasks.push(this.#request(name, { force: true }).then((value) => {
           if (this.active?.key === normalizeName(name) && value.status !== "error") {
-            this.overlay.setValue(this.active.name, value, this.active.anchorElement);
+            this.overlay.setValue(this.active.name, value);
           }
         }));
       }
@@ -2380,7 +2312,6 @@ h3 {
     }
     #scheduleOpen(name, anchorElement, delay = this.openDelayMs) {
       if (!this.showText || !this.started) return;
-      if (this.overlay.pinned) return;
       this.#cancelHide();
       if (this.active?.name === name && this.overlay.isOpen()) {
         this.overlay.refreshPreviewAnchor();
@@ -2417,37 +2348,25 @@ h3 {
       }, NATIVE_PREVIEW_POLL_MS);
     }
     #openNow(name, anchorElement) {
-      if (this.overlay.pinned) return;
       const clean = cleanDisplayName(name);
       if (!clean) return;
       this.#cancelOpen();
       const key = normalizeName(clean);
       const token = Symbol(clean);
-      this.active = { name: clean, key, token, anchorElement, previewPresent: true };
-      this.overlay.openLoading(clean, anchorElement);
-      this.active.previewPresent = Boolean(this.overlay.nativeMatch);
+      this.active = { name: clean, key, token, anchorElement };
+      this.overlay.openLoading(clean);
       this.#startPreviewAnchorWatch(token);
       const known = this.resolved.get(key);
       if (known && known.status !== "error") {
-        this.overlay.setValue(clean, known, anchorElement);
+        this.overlay.setValue(clean, known);
       }
       this.#request(clean, { useResolved: false, retryError: true }).then((value) => {
         if (!this.active || this.active.token !== token || !this.showText) return;
         if (value.status === "error" && known && known.status !== "error") return;
-        this.overlay.setValue(clean, value, anchorElement);
-      });
-    }
-    #retryActive(name) {
-      if (!this.active || this.active.name !== name) return;
-      const token = this.active.token;
-      this.overlay.setLoading(name);
-      this.#request(name, { force: true }).then((value) => {
-        if (!this.active || this.active.token !== token) return;
-        this.overlay.setValue(name, value, this.active.anchorElement);
+        this.overlay.setValue(clean, value);
       });
     }
     #scheduleHide(delay = this.hideDelayMs) {
-      if (this.overlay.pinned) return;
       if (!this.active) {
         this.#cancelOpen();
         return;
@@ -2457,7 +2376,7 @@ h3 {
       const token = this.active.token;
       this.hideTimer = setTimeout(() => {
         this.hideTimer = null;
-        if (!this.active || this.active.token !== token || this.overlay.pinned) return;
+        if (!this.active || this.active.token !== token) return;
         this.overlay.hide();
       }, delay);
     }
@@ -2493,12 +2412,7 @@ h3 {
           return;
         }
         const found = this.overlay.refreshPreviewAnchor();
-        if (found) {
-          this.active.previewPresent = true;
-        } else if (!this.overlay.pinned && !this.overlay.isInteracting()) {
-          if (this.active.previewPresent) this.active.previewPresent = false;
-          this.#scheduleHide();
-        }
+        if (!found) return;
         this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
       };
       this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
@@ -2509,16 +2423,16 @@ h3 {
         this.previewAnchorTimer = null;
       }
     }
-    #hideNow(force = false) {
+    #hideNow() {
       this.#cancelOpen();
       this.#cancelHide();
-      if (this.overlay.isOpen()) this.overlay.hide(force);
+      if (this.overlay.isOpen()) this.overlay.hide();
       else this.#onOverlayHidden();
     }
     #clearOverlay() {
       this.#cancelOpen();
       this.#cancelHide();
-      if (this.overlay.isOpen()) this.overlay.hide(true);
+      if (this.overlay.isOpen()) this.overlay.hide();
       else this.#onOverlayHidden();
     }
     #onOverlayHidden() {

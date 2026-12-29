@@ -85,6 +85,13 @@ function textMatches(text, aliases) {
   return false;
 }
 
+function containerTextWithoutOwnUi(container) {
+  return [...container.children]
+    .filter((child) => !child.hasAttribute?.('data-es-zh-owned'))
+    .map((child) => child.textContent ?? '')
+    .join(' ');
+}
+
 /**
  * Locate endstep's own large card preview. The site portals it to <body> as
  * [data-variant="anchored"] with either role="tooltip" (hover) or role="dialog"
@@ -115,7 +122,8 @@ export function findNativeCardPreview(document, names) {
     const altMatches = images.filter((image) => aliases.has(normalizeName(image.alt)));
     const ariaLabel = container.getAttribute('aria-label') ?? '';
     const labelMatched = labelMatches(ariaLabel, aliases);
-    const textMatched = images.length === 0 && textMatches(container.textContent ?? '', aliases);
+    const textMatched = images.length === 0
+      && textMatches(containerTextWithoutOwnUi(container), aliases);
     if (altMatches.length === 0 && !labelMatched && !textMatched) continue;
 
     let cardElement = null;

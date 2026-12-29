@@ -84,7 +84,6 @@ export class CardLocalizer {
     this.overlay = new CardOverlay({
       document,
       window,
-      onRetry: (name) => this.#retryActive(name),
       onHide: () => this.#onOverlayHidden(),
       resolveNativePreview: (name) => this.#resolveNativePreview(name),
     });
@@ -248,7 +247,7 @@ export class CardLocalizer {
       if (!element.isConnected || !binding.node.isConnected) this.bindings.delete(element);
     }
     if (this.active?.anchorElement && !this.active.anchorElement.isConnected) {
-      this.#hideNow(true);
+      this.#hideNow();
     }
   }
 
@@ -270,7 +269,7 @@ export class CardLocalizer {
     for (const name of names.values()) {
       tasks.push(this.#request(name, { force: true }).then((value) => {
         if (this.active?.key === normalizeName(name) && value.status !== 'error') {
-          this.overlay.setValue(this.active.name, value, this.active.anchorElement);
+          this.overlay.setValue(this.active.name, value);
         }
       }));
     }
@@ -350,7 +349,6 @@ export class CardLocalizer {
 
   #scheduleOpen(name, anchorElement, delay = this.openDelayMs) {
     if (!this.showText || !this.started) return;
-    if (this.overlay.pinned) return;
     this.#cancelHide();
     if (this.active?.name === name && this.overlay.isOpen()) {
       this.overlay.refreshPreviewAnchor();
@@ -391,39 +389,26 @@ export class CardLocalizer {
   }
 
   #openNow(name, anchorElement) {
-    if (this.overlay.pinned) return;
     const clean = cleanDisplayName(name);
     if (!clean) return;
     this.#cancelOpen();
     const key = normalizeName(clean);
     const token = Symbol(clean);
-    this.active = { name: clean, key, token, anchorElement, previewPresent: true };
-    this.overlay.openLoading(clean, anchorElement);
-    this.active.previewPresent = Boolean(this.overlay.nativeMatch);
+    this.active = { name: clean, key, token, anchorElement };
+    this.overlay.openLoading(clean);
     this.#startPreviewAnchorWatch(token);
     const known = this.resolved.get(key);
     if (known && known.status !== 'error') {
-      this.overlay.setValue(clean, known, anchorElement);
+      this.overlay.setValue(clean, known);
     }
     this.#request(clean, { useResolved: false, retryError: true }).then((value) => {
       if (!this.active || this.active.token !== token || !this.showText) return;
       if (value.status === 'error' && known && known.status !== 'error') return;
-      this.overlay.setValue(clean, value, anchorElement);
-    });
-  }
-
-  #retryActive(name) {
-    if (!this.active || this.active.name !== name) return;
-    const token = this.active.token;
-    this.overlay.setLoading(name);
-    this.#request(name, { force: true }).then((value) => {
-      if (!this.active || this.active.token !== token) return;
-      this.overlay.setValue(name, value, this.active.anchorElement);
+      this.overlay.setValue(clean, value);
     });
   }
 
   #scheduleHide(delay = this.hideDelayMs) {
-    if (this.overlay.pinned) return;
     if (!this.active) {
       this.#cancelOpen();
       return;
@@ -433,7 +418,7 @@ export class CardLocalizer {
     const token = this.active.token;
     this.hideTimer = setTimeout(() => {
       this.hideTimer = null;
-      if (!this.active || this.active.token !== token || this.overlay.pinned) return;
+      if (!this.active || this.active.token !== token) return;
       this.overlay.hide();
     }, delay);
   }
@@ -473,12 +458,7 @@ export class CardLocalizer {
         return;
       }
       const found = this.overlay.refreshPreviewAnchor();
-      if (found) {
-        this.active.previewPresent = true;
-      } else if (!this.overlay.pinned && !this.overlay.isInteracting()) {
-        if (this.active.previewPresent) this.active.previewPresent = false;
-        this.#scheduleHide();
-      }
+      if (!found) return;
       this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
     };
     this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
@@ -491,17 +471,17 @@ export class CardLocalizer {
     }
   }
 
-  #hideNow(force = false) {
+  #hideNow() {
     this.#cancelOpen();
     this.#cancelHide();
-    if (this.overlay.isOpen()) this.overlay.hide(force);
+    if (this.overlay.isOpen()) this.overlay.hide();
     else this.#onOverlayHidden();
   }
 
   #clearOverlay() {
     this.#cancelOpen();
     this.#cancelHide();
-    if (this.overlay.isOpen()) this.overlay.hide(true);
+    if (this.overlay.isOpen()) this.overlay.hide();
     else this.#onOverlayHidden();
   }
 

@@ -183,3 +183,20 @@ test('the card-preview entrance scale is undone so the final rectangle stays sta
   assert.ok(Math.abs(result.cardRect.width - 336) < 1e-6);
   assert.ok(Math.abs(result.cardRect.height - 468) < 1e-6);
 });
+
+test('hosted translation text does not create a false card match', () => {
+  const { window } = makeDom('<body></body>');
+  const document = window.document;
+  addPreview(document, {
+    withImage: false,
+    alt: 'Opt',
+    cardRect: rect(50, 80, 300, 420),
+    containerRect: rect(50, 80, 300, 420),
+  });
+  const host = document.createElement('div');
+  host.setAttribute('data-es-zh-owned', '');
+  host.textContent = 'Lightning Bolt';
+  document.querySelector('[data-variant="anchored"]').append(host);
+
+  assert.equal(findNativeCardPreview(document, ['Lightning Bolt']), null);
+});

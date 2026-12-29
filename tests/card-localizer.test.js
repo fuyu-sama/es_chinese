@@ -190,32 +190,23 @@ test('a hidden image with alt="" is neither queried nor shown on hover', async (
   localizer.destroy();
 });
 
-test('pinning keeps the panel open while the pointer leaves the card', async () => {
+test('the translation pane is part of the preview window and has no separate window controls', async () => {
   const { window, document, localizer } = boot({
     body: '<img data-testid="card-img" alt="Lightning Bolt">',
     values: { 'lightning bolt': okValue(lightningBolt) },
   });
   await settle();
-  addNativePreview(document, 'Lightning Bolt');
+  const preview = addNativePreview(document, 'Lightning Bolt');
   pointerOver(window, document.querySelector('img'));
   await delay(12);
   await settle();
   assert.equal(localizer.overlay.isOpen(), true);
-  const pin = [...localizer.overlay.panel.querySelectorAll('button')].find((b) => b.textContent === '固定');
-  pin.click();
-  document.querySelector('[data-variant="anchored"]')?.remove();
-  pointerOver(window, document.body);
-  await delay(140);
-  assert.equal(localizer.overlay.isOpen(), true);
-
-  const close = [...localizer.overlay.panel.querySelectorAll('button')].find((b) => b.textContent === '关闭');
-  close.click();
-  await delay(2);
-  assert.equal(localizer.overlay.isOpen(), false);
+  assert.equal(localizer.overlay.host.parentElement, preview);
+  assert.equal(localizer.overlay.panel.querySelector('button'), null);
   localizer.destroy();
 });
 
-test('moving the pointer away hides an unpinned panel', async () => {
+test('moving the pointer away hides the translation pane', async () => {
   const { window, document, localizer } = boot({
     body: '<img data-testid="card-img" alt="Lightning Bolt">',
     values: { 'lightning bolt': okValue(lightningBolt) },
@@ -280,7 +271,7 @@ test('an untranslated card stays in English and explains the absence of Chinese 
   localizer.destroy();
 });
 
-test('an error in the panel can be retried and then shows the fetched translation', async () => {
+test('a failed lookup is shown and a fresh hover retries automatically', async () => {
   const localizerCatalog = {
     calls: [],
     async lookup(name) {
@@ -308,19 +299,22 @@ test('an error in the panel can be retried and then shows the fetched translatio
   await delay(12);
   await settle();
   assert.match(overlayBody(localizer), /译文暂时获取失败/);
-  localizer.overlay.panel.querySelector('.retry').click();
-  await delay(12);
+
+  pointerOver(dom.window, dom.window.document.body);
+  await delay(15);
+  pointerOver(dom.window, dom.window.document.querySelector('.gl-card-name'));
+  await delay(20);
   await settle();
   assert.match(overlayBody(localizer), /闪电击对任意一个目标造成3点伤害/);
   assert.equal(localizerCatalog.calls.length, 3);
   localizer.destroy();
 });
 
-test('hovering a small card mirrors endstep’s large preview on its right at the same size', async () => {
+test('hovering a small card expands the preview window with the translation pane on its right', async () => {
   const dom = makeDom(`
     <img id="source" data-testid="card-img" alt="Lightning Bolt" src="/api/cards/image?name=Lightning+Bolt">
     <div id="portal" data-variant="anchored" role="tooltip">
-      <div><img id="big" data-testid="card-img" alt="Lightning Bolt" src="/api/cards/image?name=Lightning+Bolt"></div>
+      <div id="portal-card"><img id="big" data-testid="card-img" alt="Lightning Bolt" src="/api/cards/image?name=Lightning+Bolt"></div>
     </div>
   `);
   const { window } = dom;
@@ -350,11 +344,12 @@ test('hovering a small card mirrors endstep’s large preview on its right at th
   await settle();
 
   assert.equal(localizer.overlay.isOpen(), true);
-  assert.equal(localizer.overlay.panel.classList.contains('card-sized'), true);
-  assert.equal(localizer.overlay.panel.style.width, '336px');
-  assert.equal(localizer.overlay.panel.style.height, '468px');
-  assert.equal(localizer.overlay.panel.style.left, '398px');
-  assert.equal(localizer.overlay.panel.style.top, '20px');
+  assert.equal(localizer.overlay.host.parentElement, portal);
+  assert.equal(portal.children.length, 2);
+  assert.equal(portal.style.minWidth, '720px');
+  assert.equal(localizer.overlay.host.style.width, '380px');
+  assert.equal(localizer.overlay.host.style.height, '468px');
+  assert.equal(portal.children[0].id, 'portal-card');
   localizer.destroy();
 });
 
@@ -395,9 +390,10 @@ test('the overlay waits for a delayed native preview instead of appearing before
   await settle();
 
   assert.equal(localizer.overlay.isOpen(), true);
-  assert.equal(localizer.overlay.panel.style.width, '336px');
-  assert.equal(localizer.overlay.panel.style.height, '468px');
-  assert.equal(localizer.overlay.panel.classList.contains('preview-enter'), true);
+  assert.equal(localizer.overlay.host.parentElement, portal);
+  assert.equal(portal.style.minWidth, '720px');
+  assert.equal(localizer.overlay.host.style.width, '380px');
+  assert.equal(localizer.overlay.host.style.height, '468px');
   localizer.destroy();
 });
 
@@ -413,7 +409,7 @@ test('a card with no native preview never opens a standalone translation panel',
   localizer.destroy();
 });
 
-test('removing the native preview closes an open unpinned translation panel', async () => {
+test('removing the native preview closes the embedded translation pane', async () => {
   const { window, document, localizer } = boot({
     body: '<img data-testid="card-img" alt="Lightning Bolt">',
     values: { 'lightning bolt': okValue(lightningBolt) },
