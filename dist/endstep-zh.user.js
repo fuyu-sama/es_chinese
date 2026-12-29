@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.7
+// @version      1.2.8
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1560,6 +1560,22 @@ h3 {
     containsEvent(event) {
       return Boolean(event.composedPath?.().includes(this.host));
     }
+    /**
+     * True while the reader is deliberately using the panel: pinned, hovering
+     * it, or focused inside it. Used to keep an already-open translation box
+     * usable when the site's big preview closes because the pointer moved away
+     * from the card.
+     */
+    isInteracting() {
+      if (this.pinned) return true;
+      try {
+        if (this.host.matches?.(":hover")) return true;
+      } catch {
+      }
+      if (this.shadow?.activeElement) return true;
+      const active = this.document.activeElement;
+      return Boolean(active && (active === this.host || this.host.contains(active)));
+    }
     openLoading(name, anchorElement) {
       this.mount();
       this.current = { name, token: Symbol(name) };
@@ -2067,7 +2083,8 @@ h3 {
   // src/cards/card-localizer.js
   var OPEN_DELAY_MS = 0;
   var HIDE_DELAY_MS = 220;
-  var NATIVE_PREVIEW_WAIT_MS = 300;
+  var NATIVE_PREVIEW_POLL_MS = 60;
+  var NATIVE_PREVIEW_WATCH_MS = 100;
   function cleanDisplayName(value) {
     const name = String(value ?? "").replace(/\s+/g, " ").trim();
     return isPlausibleCardName(name) ? name : null;
@@ -2085,8 +2102,7 @@ h3 {
       translateNames = true,
       showText = true,
       openDelayMs = OPEN_DELAY_MS,
-      hideDelayMs = HIDE_DELAY_MS,
-      nativePreviewWaitMs = NATIVE_PREVIEW_WAIT_MS
+      hideDelayMs = HIDE_DELAY_MS
     }) {
       this.catalog = catalog;
       this.document = document2;
@@ -2095,7 +2111,6 @@ h3 {
       this.showText = Boolean(showText);
       this.openDelayMs = openDelayMs;
       this.hideDelayMs = hideDelayMs;
-      this.nativePreviewWaitMs = nativePreviewWaitMs;
       this.started = false;
       this.epoch = 0;
       this.observer = null;
@@ -2113,7 +2128,6 @@ h3 {
       this.active = null;
       this.pendingOpen = null;
       this.openTimer = null;
-      this.pendingFallbackTimer = null;
       this.hideTimer = null;
       this.previewAnchorTimer = null;
       this.overlay = new CardOverlay({
@@ -2384,11 +2398,6 @@ h3 {
         if (this.pendingOpen !== pending) return;
         this.#tryOpenPending();
       }, delay);
-      this.pendingFallbackTimer = setTimeout(() => {
-        this.pendingFallbackTimer = null;
-        if (this.pendingOpen !== pending) return;
-        this.#openNow(pending.name, pending.anchorElement);
-      }, delay + this.nativePreviewWaitMs);
     }
     #tryOpenPending() {
       const pending = this.pendingOpen;
@@ -2397,8 +2406,15 @@ h3 {
         this.#cancelOpen();
         return;
       }
-      if (!this.#resolveNativePreview(pending.name)) return;
-      this.#openNow(pending.name, pending.anchorElement);
+      if (this.#resolveNativePreview(pending.name)) {
+        this.#openNow(pending.name, pending.anchorElement);
+        return;
+      }
+      this.openTimer = setTimeout(() => {
+        this.openTimer = null;
+        if (this.pendingOpen !== pending) return;
+        this.#tryOpenPending();
+      }, NATIVE_PREVIEW_POLL_MS);
     }
     #openNow(name, anchorElement) {
       if (this.overlay.pinned) return;
@@ -2407,8 +2423,9 @@ h3 {
       this.#cancelOpen();
       const key = normalizeName(clean);
       const token = Symbol(clean);
-      this.active = { name: clean, key, token, anchorElement };
+      this.active = { name: clean, key, token, anchorElement, previewPresent: true };
       this.overlay.openLoading(clean, anchorElement);
+      this.active.previewPresent = Boolean(this.overlay.nativeMatch);
       this.#startPreviewAnchorWatch(token);
       const known = this.resolved.get(key);
       if (known && known.status !== "error") {
@@ -2449,10 +2466,6 @@ h3 {
         clearTimeout(this.openTimer);
         this.openTimer = null;
       }
-      if (this.pendingFallbackTimer !== null) {
-        clearTimeout(this.pendingFallbackTimer);
-        this.pendingFallbackTimer = null;
-      }
       this.pendingOpen = null;
     }
     #cancelHide() {
@@ -2474,19 +2487,21 @@ h3 {
     }
     #startPreviewAnchorWatch(token) {
       this.#stopPreviewAnchorWatch();
-      let remaining = 12;
       const tick = () => {
         this.previewAnchorTimer = null;
         if (!this.active || this.active.token !== token || !this.overlay.isOpen() || !this.showText) {
           return;
         }
-        this.overlay.refreshPreviewAnchor();
-        remaining -= 1;
-        if (remaining > 0) {
-          this.previewAnchorTimer = setTimeout(tick, 120);
+        const found = this.overlay.refreshPreviewAnchor();
+        if (found) {
+          this.active.previewPresent = true;
+        } else if (!this.overlay.pinned && !this.overlay.isInteracting()) {
+          if (this.active.previewPresent) this.active.previewPresent = false;
+          this.#scheduleHide();
         }
+        this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
       };
-      this.previewAnchorTimer = setTimeout(tick, 60);
+      this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
     }
     #stopPreviewAnchorWatch() {
       if (this.previewAnchorTimer !== null) {

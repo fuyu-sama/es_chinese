@@ -58,7 +58,6 @@ function boot({ body, values, showText = true, translateNames = true }) {
     showText,
     openDelayMs: 0,
     hideDelayMs: 0,
-    nativePreviewWaitMs: 0,
   });
   localizer.start();
   localizer.flush();
@@ -69,6 +68,31 @@ function pointerOver(window, element) {
   const event = new window.Event('pointerover', { bubbles: true, composed: true });
   Object.defineProperty(event, 'pointerType', { value: 'mouse' });
   element.dispatchEvent(event);
+}
+
+function addNativePreview(document, name) {
+  const rect = {
+    left: 600,
+    top: 20,
+    width: 336,
+    height: 468,
+    right: 936,
+    bottom: 488,
+    x: 600,
+    y: 20,
+    toJSON() {},
+  };
+  const portal = document.createElement('div');
+  portal.setAttribute('data-variant', 'anchored');
+  portal.setAttribute('role', 'tooltip');
+  portal.getBoundingClientRect = () => rect;
+  const image = document.createElement('img');
+  image.setAttribute('data-testid', 'card-img');
+  image.setAttribute('alt', name);
+  image.getBoundingClientRect = () => rect;
+  portal.append(image);
+  document.body.append(portal);
+  return portal;
 }
 
 function overlayBody(localizer) {
@@ -143,6 +167,7 @@ test('an image with a non-empty alt is prefetched and hovering it opens the Chin
   assert.equal(catalog.calls[0], 'Lightning Bolt');
   assert.equal(image.getAttribute('alt'), 'Lightning Bolt');
 
+  addNativePreview(document, 'Lightning Bolt');
   pointerOver(window, image);
   await delay(12);
   await settle();
@@ -171,14 +196,16 @@ test('pinning keeps the panel open while the pointer leaves the card', async () 
     values: { 'lightning bolt': okValue(lightningBolt) },
   });
   await settle();
+  addNativePreview(document, 'Lightning Bolt');
   pointerOver(window, document.querySelector('img'));
   await delay(12);
   await settle();
   assert.equal(localizer.overlay.isOpen(), true);
   const pin = [...localizer.overlay.panel.querySelectorAll('button')].find((b) => b.textContent === '固定');
   pin.click();
+  document.querySelector('[data-variant="anchored"]')?.remove();
   pointerOver(window, document.body);
-  await delay(12);
+  await delay(140);
   assert.equal(localizer.overlay.isOpen(), true);
 
   const close = [...localizer.overlay.panel.querySelectorAll('button')].find((b) => b.textContent === '关闭');
@@ -194,6 +221,7 @@ test('moving the pointer away hides an unpinned panel', async () => {
     values: { 'lightning bolt': okValue(lightningBolt) },
   });
   await settle();
+  addNativePreview(document, 'Lightning Bolt');
   pointerOver(window, document.querySelector('img'));
   await delay(12);
   await settle();
@@ -213,6 +241,7 @@ test('a back-face name shows only that face and replaces the label with its own 
   });
   await settle();
   assert.equal(document.querySelector('.gl-card-name').textContent, '奇奇几奇映影');
+  addNativePreview(document, requested);
   pointerOver(window, document.querySelector('.gl-card-name'));
   await delay(12);
   await settle();
@@ -227,6 +256,7 @@ test('a full DFC name shows both faces in the overlay', async () => {
     values: { [fable.name.toLowerCase()]: okValue(fable) },
   });
   await settle();
+  addNativePreview(document, fable.name);
   pointerOver(window, document.querySelector('img'));
   await delay(12);
   await settle();
@@ -242,6 +272,7 @@ test('an untranslated card stays in English and explains the absence of Chinese 
   });
   await settle();
   assert.equal(document.querySelector('.gl-card-name').textContent, requested);
+  addNativePreview(document, requested);
   pointerOver(window, document.querySelector('.gl-card-name'));
   await delay(12);
   await settle();
@@ -268,11 +299,11 @@ test('an error in the panel can be retried and then shows the fetched translatio
     window: dom.window,
     openDelayMs: 0,
     hideDelayMs: 0,
-    nativePreviewWaitMs: 0,
   });
   localizer.start();
   localizer.flush();
   await settle();
+  addNativePreview(dom.window.document, 'Lightning Bolt');
   pointerOver(dom.window, dom.window.document.querySelector('.gl-card-name'));
   await delay(12);
   await settle();
@@ -310,7 +341,6 @@ test('hovering a small card mirrors endstep’s large preview on its right at th
     window,
     openDelayMs: 0,
     hideDelayMs: 0,
-    nativePreviewWaitMs: 0,
   });
   localizer.start();
   localizer.flush();
@@ -343,7 +373,6 @@ test('the overlay waits for a delayed native preview instead of appearing before
     window,
     openDelayMs: 0,
     hideDelayMs: 0,
-    nativePreviewWaitMs: 80,
   });
   localizer.start();
   localizer.flush();
@@ -362,12 +391,42 @@ test('the overlay waits for a delayed native preview instead of appearing before
   big.getBoundingClientRect = () => rect(50, 20, 336, 468);
   portal.append(big);
   document.body.append(portal);
-  await delay(25);
+  await delay(90);
   await settle();
 
   assert.equal(localizer.overlay.isOpen(), true);
   assert.equal(localizer.overlay.panel.style.width, '336px');
   assert.equal(localizer.overlay.panel.style.height, '468px');
   assert.equal(localizer.overlay.panel.classList.contains('preview-enter'), true);
+  localizer.destroy();
+});
+
+test('a card with no native preview never opens a standalone translation panel', async () => {
+  const { window, document, localizer } = boot({
+    body: '<img data-testid="card-img" alt="Lightning Bolt">',
+    values: { 'lightning bolt': okValue(lightningBolt) },
+  });
+  await settle();
+  pointerOver(window, document.querySelector('img'));
+  await delay(420);
+  assert.equal(localizer.overlay.isOpen(), false);
+  localizer.destroy();
+});
+
+test('removing the native preview closes an open unpinned translation panel', async () => {
+  const { window, document, localizer } = boot({
+    body: '<img data-testid="card-img" alt="Lightning Bolt">',
+    values: { 'lightning bolt': okValue(lightningBolt) },
+  });
+  await settle();
+  const preview = addNativePreview(document, 'Lightning Bolt');
+  pointerOver(window, document.querySelector('img'));
+  await delay(20);
+  await settle();
+  assert.equal(localizer.overlay.isOpen(), true);
+
+  preview.remove();
+  await delay(180);
+  assert.equal(localizer.overlay.isOpen(), false);
   localizer.destroy();
 });

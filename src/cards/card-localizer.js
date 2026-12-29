@@ -24,7 +24,8 @@ import {
 
 const OPEN_DELAY_MS = 0;
 const HIDE_DELAY_MS = 220;
-const NATIVE_PREVIEW_WAIT_MS = 300;
+const NATIVE_PREVIEW_POLL_MS = 60;
+const NATIVE_PREVIEW_WATCH_MS = 100;
 
 function cleanDisplayName(value) {
   const name = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -51,7 +52,6 @@ export class CardLocalizer {
     showText = true,
     openDelayMs = OPEN_DELAY_MS,
     hideDelayMs = HIDE_DELAY_MS,
-    nativePreviewWaitMs = NATIVE_PREVIEW_WAIT_MS,
   }) {
     this.catalog = catalog;
     this.document = document;
@@ -60,7 +60,6 @@ export class CardLocalizer {
     this.showText = Boolean(showText);
     this.openDelayMs = openDelayMs;
     this.hideDelayMs = hideDelayMs;
-    this.nativePreviewWaitMs = nativePreviewWaitMs;
     this.started = false;
     this.epoch = 0;
 
@@ -79,7 +78,6 @@ export class CardLocalizer {
     this.active = null;
     this.pendingOpen = null;
     this.openTimer = null;
-    this.pendingFallbackTimer = null;
     this.hideTimer = null;
     this.previewAnchorTimer = null;
 
@@ -370,11 +368,6 @@ export class CardLocalizer {
       if (this.pendingOpen !== pending) return;
       this.#tryOpenPending();
     }, delay);
-    this.pendingFallbackTimer = setTimeout(() => {
-      this.pendingFallbackTimer = null;
-      if (this.pendingOpen !== pending) return;
-      this.#openNow(pending.name, pending.anchorElement);
-    }, delay + this.nativePreviewWaitMs);
   }
 
   #tryOpenPending() {
@@ -384,8 +377,17 @@ export class CardLocalizer {
       this.#cancelOpen();
       return;
     }
-    if (!this.#resolveNativePreview(pending.name)) return;
-    this.#openNow(pending.name, pending.anchorElement);
+    if (this.#resolveNativePreview(pending.name)) {
+      this.#openNow(pending.name, pending.anchorElement);
+      return;
+    }
+    // The site decides whether a card gets a large preview. Keep waiting while
+    // the pointer is still on that card; never open a standalone fallback.
+    this.openTimer = setTimeout(() => {
+      this.openTimer = null;
+      if (this.pendingOpen !== pending) return;
+      this.#tryOpenPending();
+    }, NATIVE_PREVIEW_POLL_MS);
   }
 
   #openNow(name, anchorElement) {
@@ -395,8 +397,9 @@ export class CardLocalizer {
     this.#cancelOpen();
     const key = normalizeName(clean);
     const token = Symbol(clean);
-    this.active = { name: clean, key, token, anchorElement };
+    this.active = { name: clean, key, token, anchorElement, previewPresent: true };
     this.overlay.openLoading(clean, anchorElement);
+    this.active.previewPresent = Boolean(this.overlay.nativeMatch);
     this.#startPreviewAnchorWatch(token);
     const known = this.resolved.get(key);
     if (known && known.status !== 'error') {
@@ -440,10 +443,6 @@ export class CardLocalizer {
       clearTimeout(this.openTimer);
       this.openTimer = null;
     }
-    if (this.pendingFallbackTimer !== null) {
-      clearTimeout(this.pendingFallbackTimer);
-      this.pendingFallbackTimer = null;
-    }
     this.pendingOpen = null;
   }
 
@@ -468,19 +467,21 @@ export class CardLocalizer {
 
   #startPreviewAnchorWatch(token) {
     this.#stopPreviewAnchorWatch();
-    let remaining = 12;
     const tick = () => {
       this.previewAnchorTimer = null;
       if (!this.active || this.active.token !== token || !this.overlay.isOpen() || !this.showText) {
         return;
       }
-      this.overlay.refreshPreviewAnchor();
-      remaining -= 1;
-      if (remaining > 0) {
-        this.previewAnchorTimer = setTimeout(tick, 120);
+      const found = this.overlay.refreshPreviewAnchor();
+      if (found) {
+        this.active.previewPresent = true;
+      } else if (!this.overlay.pinned && !this.overlay.isInteracting()) {
+        if (this.active.previewPresent) this.active.previewPresent = false;
+        this.#scheduleHide();
       }
+      this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
     };
-    this.previewAnchorTimer = setTimeout(tick, 60);
+    this.previewAnchorTimer = setTimeout(tick, NATIVE_PREVIEW_WATCH_MS);
   }
 
   #stopPreviewAnchorWatch() {

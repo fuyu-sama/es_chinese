@@ -277,6 +277,24 @@ export class CardOverlay {
     return Boolean(event.composedPath?.().includes(this.host));
   }
 
+  /**
+   * True while the reader is deliberately using the panel: pinned, hovering
+   * it, or focused inside it. Used to keep an already-open translation box
+   * usable when the site's big preview closes because the pointer moved away
+   * from the card.
+   */
+  isInteracting() {
+    if (this.pinned) return true;
+    try {
+      if (this.host.matches?.(':hover')) return true;
+    } catch {
+      // Some DOM implementations do not support :hover in matches().
+    }
+    if (this.shadow?.activeElement) return true;
+    const active = this.document.activeElement;
+    return Boolean(active && (active === this.host || this.host.contains(active)));
+  }
+
   openLoading(name, anchorElement) {
     this.mount();
     this.current = { name, token: Symbol(name) };
