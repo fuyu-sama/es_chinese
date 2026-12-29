@@ -13,6 +13,7 @@ import {
 } from '../src/cards/records.js';
 import {
   academyRector,
+  archdruidsCharm,
   barrowgoyf,
   braidsArisenNightmare,
   coastalPiracy,
@@ -284,5 +285,25 @@ test('an Oracle wording difference by phrase of choice still matches the officia
   assert.equal(
     translateAbilityText(value, forgeText, { sourceName: braidsArisenNightmare.name }),
     '在你的结束步骤开始时，你可以牺牲一个神器，生物，结界，地或鹏洛客。若你如此作，则每位对手各可以牺牲一个依其选择之与它具共通牌张类别的永久物。对每位未如此作的对手而言，该牌手失去2点生命且你抓一张牌。',
+  );
+});
+
+test('modal spell mode descriptions match Oracle bullet lines with substituted targets', () => {
+  const value = okValue(archdruidsCharm);
+  assert.equal(
+    translateAbilityText(
+      value,
+      "Archdruid's Charm - Put a +1/+1 counter on Lotus Cobra. It deals damage equal to its power to Grizzly Bears.",
+      { sourceName: archdruidsCharm.name, targets: ['Lotus Cobra', 'Grizzly Bears'] },
+    ),
+    '高位德鲁伊护符 - 在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。',
+  );
+  assert.equal(
+    translateAbilityText(
+      value,
+      "Archdruid's Charm - Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.",
+      { sourceName: archdruidsCharm.name },
+    ),
+    '高位德鲁伊护符 - 在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。',
   );
 });

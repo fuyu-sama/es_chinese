@@ -468,3 +468,36 @@ export const braidsArisenNightmare = {
   "zhs_card": null,
   "other_faces": []
 };
+
+export const archdruidsCharm = {
+  "name": "Archdruid's Charm",
+  "oracle_id": "3c1ef404-e2c6-486d-a5a2-d5779c71d498",
+  "scryfall_id": "archdruids-charm-1",
+  "face_name": null,
+  "type_line": "Instant",
+  "oracle_text": "Choose one —\n• Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\n• Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.\n• Exile target artifact or enchantment.",
+  "zhs_oracle": {
+    "name": "高位德鲁伊护符",
+    "face_name": null,
+    "type_line": "瞬间",
+    "oracle_text": "选择一项～\n•从你牌库中搜寻一张生物或地牌并展示之。如果它是地牌，则将它横置放进战场。若否，则将它置于你手上。然后洗牌。\n•在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。\n•放逐目标神器或结界。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "高位德鲁伊护符",
+    "face_name": null,
+    "type_line": "瞬间",
+    "printed_text": "选择一项～\\n•从你牌库中搜寻一张生物或地牌并展示之。如果它是地牌，则将它横置放进战场。若否，则将它置于你手上。然后洗牌。\\n•在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。\\n•放逐目标神器或结界。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 648605
+  },
+  "other_faces": []
+};

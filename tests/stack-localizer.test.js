@@ -8,6 +8,7 @@ import {
 } from '../src/cards/records.js';
 import {
   academyRector,
+  archdruidsCharm,
   barrowgoyf,
   braidsArisenNightmare,
   coastalPiracy,
@@ -303,6 +304,35 @@ test('a body rewrite by React is translated again', async () => {
   localizer.scan(document.body);
   localizer.flush();
   assert.equal(body.textContent, '闪电击 - 闪电击对任意一个目标造成3点伤害。');
+  localizer.stop();
+});
+
+test('modal spell stack descriptions with multiple substituted targets translate completely', async () => {
+  const ability = "Archdruid's Charm - Put a +1/+1 counter on Lotus Cobra. It deals damage equal to its power to Grizzly Bears.";
+  const description = `${ability}   guest_abc shuffles their library.`;
+  const chinese = '高位德鲁伊护符 - 在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。';
+  const { document, localizer } = boot({
+    body: `
+      <div class="wr-game-root">
+        <div data-stack-item-kind="spell" data-stack-item-id="33">
+          <img data-testid="card-img" alt="Archdruid's Charm">
+          <div data-testid="spell-description" title="${description}">${description}</div>
+          <span title="Lotus Cobra">Lotus Cobra</span>
+          <span title="Grizzly Bears">Grizzly Bears</span>
+        </div>
+      </div>
+    `,
+    values: { [archdruidsCharm.name.toLowerCase()]: okValue(archdruidsCharm) },
+  });
+  await settle();
+  localizer.flush();
+  const descriptionElement = document.querySelector('[data-testid="spell-description"]');
+  assert.equal(descriptionElement.textContent, chinese);
+  assert.equal(descriptionElement.getAttribute('title'), chinese);
+  assert.deepEqual(
+    [...document.querySelectorAll('[data-stack-item-id] span[title]')].map((node) => node.textContent),
+    ['Lotus Cobra', 'Grizzly Bears'],
+  );
   localizer.stop();
 });
 

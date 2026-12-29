@@ -10,7 +10,11 @@ function escapeRegExp(value) {
 
 function splitLines(text) {
   if (typeof text !== 'string') return [];
-  return text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim().replace(/^[•·]\s*/, ''))
+    .filter(Boolean);
 }
 
 function normalizeEnglish(text, names, targets = []) {
@@ -20,6 +24,7 @@ function normalizeEnglish(text, names, targets = []) {
     .replace(/[\u2018\u2019\u02bc]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/^[\s•·]+/, '')
     .toLowerCase();
 
   const sortedTargets = [...new Set(targets.filter(Boolean))]
@@ -140,38 +145,23 @@ function stripCardPrefix(description, record, faces, sourceName) {
 
 function tokensMatchWithTarget(description, candidate) {
   if (!description.includes(TARGET) || !candidate.includes('target')) return false;
+  const literalParts = description.split(TARGET).map((part) => part.trim());
+  if (literalParts.length < 2) return false;
 
-  let prefix = 0;
-  while (
-    prefix < description.length
-    && prefix < candidate.length
-    && description[prefix] === candidate[prefix]
-  ) {
-    prefix += 1;
-  }
-
-  let suffix = 0;
-  while (
-    suffix < description.length - prefix
-    && suffix < candidate.length - prefix
-    && description[description.length - 1 - suffix] === candidate[candidate.length - 1 - suffix]
-  ) {
-    suffix += 1;
-  }
-
-  const descriptionMiddle = description.slice(prefix, description.length - suffix);
-  const candidateMiddle = candidate.slice(prefix, candidate.length - suffix);
-  if (!descriptionMiddle.includes(TARGET) || !candidateMiddle.includes('target')) return false;
-
-  const leftover = descriptionMiddle
-    .split(TARGET)
-    .join('')
-    .replace(/[\s,.;:()\-]+/g, '')
-    .toLowerCase();
-  if (leftover && !/^(?:and|or)+$/.test(leftover)) return false;
-
-  const candidateWords = candidateMiddle.trim().split(/\s+/).filter(Boolean);
-  return candidateWords.length > 0 && candidateWords.length <= 10;
+  const matchFrom = (index, remaining) => {
+    const literal = literalParts[index];
+    if (!remaining.startsWith(literal)) return false;
+    remaining = remaining.slice(literal.length);
+    if (index === literalParts.length - 1) return remaining.trim() === '';
+    for (let end = remaining.length; end >= 0; end -= 1) {
+      const gap = remaining.slice(0, end);
+      if (!/\btarget\b/.test(gap)) continue;
+      if (gap.trim().split(/\s+/).length > 12) continue;
+      if (matchFrom(index + 1, remaining.slice(end))) return true;
+    }
+    return false;
+  };
+  return matchFrom(0, candidate);
 }
 
 function targetForFace(face, description, names, targetNames) {

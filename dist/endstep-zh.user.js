@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.16
+// @version      1.2.17
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -2690,11 +2690,11 @@ h3 {
   }
   function splitLines(text) {
     if (typeof text !== "string") return [];
-    return text.replace(/\r\n?/g, "\n").split("\n").map((line) => line.trim()).filter(Boolean);
+    return text.replace(/\r\n?/g, "\n").split("\n").map((line) => line.trim().replace(/^[•·]\s*/, "")).filter(Boolean);
   }
   function normalizeEnglish(text, names, targets = []) {
     if (typeof text !== "string") return "";
-    let value = text.normalize("NFKC").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014\u2212]/g, "-").toLowerCase();
+    let value = text.normalize("NFKC").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014\u2212]/g, "-").replace(/^[\s•·]+/, "").toLowerCase();
     const sortedTargets = [...new Set(targets.filter(Boolean))].map((target) => target.normalize("NFKC").toLowerCase()).filter(Boolean).sort((left, right) => right.length - left.length);
     for (const target of sortedTargets) {
       const pattern = new RegExp(`(?<![a-z0-9])${escapeRegExp(target)}(?![a-z0-9])`, "g");
@@ -2784,21 +2784,22 @@ h3 {
   }
   function tokensMatchWithTarget(description, candidate) {
     if (!description.includes(TARGET) || !candidate.includes("target")) return false;
-    let prefix = 0;
-    while (prefix < description.length && prefix < candidate.length && description[prefix] === candidate[prefix]) {
-      prefix += 1;
-    }
-    let suffix = 0;
-    while (suffix < description.length - prefix && suffix < candidate.length - prefix && description[description.length - 1 - suffix] === candidate[candidate.length - 1 - suffix]) {
-      suffix += 1;
-    }
-    const descriptionMiddle = description.slice(prefix, description.length - suffix);
-    const candidateMiddle = candidate.slice(prefix, candidate.length - suffix);
-    if (!descriptionMiddle.includes(TARGET) || !candidateMiddle.includes("target")) return false;
-    const leftover = descriptionMiddle.split(TARGET).join("").replace(/[\s,.;:()\-]+/g, "").toLowerCase();
-    if (leftover && !/^(?:and|or)+$/.test(leftover)) return false;
-    const candidateWords = candidateMiddle.trim().split(/\s+/).filter(Boolean);
-    return candidateWords.length > 0 && candidateWords.length <= 10;
+    const literalParts = description.split(TARGET).map((part) => part.trim());
+    if (literalParts.length < 2) return false;
+    const matchFrom = (index, remaining) => {
+      const literal = literalParts[index];
+      if (!remaining.startsWith(literal)) return false;
+      remaining = remaining.slice(literal.length);
+      if (index === literalParts.length - 1) return remaining.trim() === "";
+      for (let end = remaining.length; end >= 0; end -= 1) {
+        const gap = remaining.slice(0, end);
+        if (!/\btarget\b/.test(gap)) continue;
+        if (gap.trim().split(/\s+/).length > 12) continue;
+        if (matchFrom(index + 1, remaining.slice(end))) return true;
+      }
+      return false;
+    };
+    return matchFrom(0, candidate);
   }
   function targetForFace(face, description, names, targetNames) {
     if (!face?.enText || !face.zhText || face.sources?.text === "english") return null;
@@ -3901,6 +3902,13 @@ h3 {
             sourceName,
             targets
           });
+        }
+        if (!translated && binding.spellDescription) {
+          const separator = /\s{3,}/.exec(binding.bodyOriginalText);
+          if (separator && separator.index > 0) {
+            const description = binding.bodyOriginalText.slice(0, separator.index).trimEnd();
+            translated = translatePromptText(value, description, { sourceName }) ?? translateAbilityText(value, description, { sourceName, targets });
+          }
         }
       }
       if (!translated) {

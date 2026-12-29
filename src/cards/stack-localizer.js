@@ -958,6 +958,14 @@ export class StackLocalizer {
           targets,
         });
       }
+      if (!translated && binding.spellDescription) {
+        const separator = /\s{3,}/.exec(binding.bodyOriginalText);
+        if (separator && separator.index > 0) {
+          const description = binding.bodyOriginalText.slice(0, separator.index).trimEnd();
+          translated = translatePromptText(value, description, { sourceName })
+            ?? translateAbilityText(value, description, { sourceName, targets });
+        }
+      }
     }
     if (!translated) {
       this.#restoreBody(binding);
