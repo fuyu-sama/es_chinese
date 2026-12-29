@@ -931,6 +931,10 @@ const rules = [
   { en: "Disable auto-yields", zh: "停用自动让过", where: GAME },
   { en: "Pass", zh: "让过", where: GAME },
   { en: "Waiting on you", zh: "正在等待你操作", where: GAME },
+  { en: "ALPHA STRIKE", zh: "全体攻击" },
+  { en: "ATTACKING", zh: "正在攻击" },
+  { en: "attacking", zh: "正在攻击" },
+  { en: "Opponent is deciding.", zh: "对手正在决策。" },
   { en: "Waiting", zh: "等待中", where: GAME },
   { en: "Your turn", zh: "你的回合", where: GAME },
   { en: "YOUR MOVE", zh: "轮到你行动", where: GAME },
@@ -950,6 +954,9 @@ const rules = [
   { en: "Pending actions", zh: "待处理动作", where: GAME },
   { en: "Answer the prompt", zh: "回应提示", where: GAME },
   { en: "Answering", zh: "回应中", where: GAME },
+  { en: "· answering", zh: "·" },
+  { en: "in the panel above the hand", zh: "请在上方面板回答" },
+  { en: "in the window above", zh: "请在上方窗口中回答" },
   { en: "The players are sideboarding.", zh: "牌手们正在替换备牌。", where: GAME },
   { en: "Both players are sideboarding.", zh: "双方牌手正在替换备牌。", where: GAME },
   { en: "Waiting for", zh: "正在等待", where: GAME },
@@ -3641,6 +3648,26 @@ const rules = [
     zh: (match) => match[2]
       ? `替代性效应的生效顺序：${match[1]} 个待生效，${match[2]} 个未生效。最左侧的最先生效；之后每个仅在仍适用时生效。`
       : `替代性效应的生效顺序：共 ${match[1]} 个。最左侧的最先生效；之后每个仅在仍适用时生效。`,
+  },
+  {
+    re: /^(.+) is deciding\.$/,
+    zh: (match) => `${match[1]}正在决策。`,
+  },
+  {
+    re: /^Choose (\d+) (?:card|cards|card\(s\)) to discard to hand size$/,
+    zh: (match) => `选择 ${match[1]} 张牌弃掉，直到手牌上限`,
+  },
+  {
+    re: /^(\d+) picked of (\d+), (\d+) more needed$/,
+    zh: (match) => `已选 ${match[1]} 张，共需 ${match[2]} 张，还差 ${match[3]} 张`,
+  },
+  {
+    re: /^(\d+) picked of (\d+)$/,
+    zh: (match) => `已选 ${match[1]} 张，共需 ${match[2]} 张`,
+  },
+  {
+    re: /^(\d+) attacking$/,
+    zh: (match) => `${match[1]} 个正在攻击`,
   },
 ];
 

@@ -615,3 +615,60 @@ test('the loyalty prefix in ability menu labels is localized', () => {
     'Put three +1/+1 counters on up to one target creature with trample or haste.',
   );
 });
+
+test('waiting for a named opponent to decide is localized', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <p id="opponent-waiting">Opponent is deciding.</p>
+      <p id="player-waiting">Alice is deciding.</p>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#opponent-waiting').textContent, '对手正在决策。');
+  assert.equal(doc.querySelector('#player-waiting').textContent, 'Alice正在决策。');
+});
+
+test('discard and selection progress prompts in the decision surface are localized', () => {
+  const { dom } = boot(`
+    <div data-zone="decision-surface" data-state="question">
+      <p id="discard">Choose 1 card(s) to discard to hand size</p>
+      <p id="picked">0 picked of 1, 1 more needed</p>
+      <p id="picked-full">1 picked of 1</p>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#discard').textContent, '选择 1 张牌弃掉，直到手牌上限');
+  assert.equal(doc.querySelector('#picked').textContent, '已选 0 张，共需 1 张，还差 1 张');
+  assert.equal(doc.querySelector('#picked-full').textContent, '已选 1 张，共需 1 张');
+});
+
+test('the attack-declaration sidebar translates its attacker count and action labels', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div data-zone="decision-surface" data-state="board">
+        <p id="attack-count">1 attacking</p>
+        <span id="attacking-chip">ATTACKING</span>
+        <button id="alpha-strike">ALPHA STRIKE</button>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#attack-count').textContent, '1 个正在攻击');
+  assert.equal(doc.querySelector('#attacking-chip').textContent, '正在攻击');
+  assert.equal(doc.querySelector('#alpha-strike').textContent, '全体攻击');
+});
+
+test('the decision sidebar \"answering elsewhere\" state is localized', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-eyebrow">Your move</div>
+        <span id="answering-away"><strong>墓冢耶夫</strong> · answering <span>in the panel above the hand</span></span>
+        <span id="answering-window"><strong>墓冢耶夫</strong> · answering <span>in the window above</span></span>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#answering-away').textContent, '墓冢耶夫 · 请在上方面板回答');
+  assert.equal(doc.querySelector('#answering-window').textContent, '墓冢耶夫 · 请在上方窗口中回答');
+});

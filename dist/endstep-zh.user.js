@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.14
+// @version      1.2.15
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1168,8 +1168,6 @@
     // The settings page reuses this test id for a radio group; only the
     // card-face label itself is a card-name surface.
     '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
-    // Game prompts name their source card in the prompt-shell heading.
-    "[data-prompt-shell] .pk-title",
     // The newer prompt renderer turns card references into buttons.
     ".wr-surface-card-name"
   ];
@@ -1196,6 +1194,10 @@
   var QUESTION_SURFACE_TITLE_SELECTOR = ".pk-title";
   var QUESTION_SURFACE_BODY_SELECTOR = ".pk-question";
   var QUESTION_SURFACE_NAME_SELECTOR = ".wr-surface-card-name";
+  var PROMPT_SHELL_SELECTOR = "[data-prompt-shell]";
+  var PROMPT_SHELL_TITLE_SELECTOR = ".pk-title";
+  var PROMPT_SHELL_BODY_SELECTOR = ".pk-question";
+  var QUESTION_SOURCE_SELECTOR = ".pk-source";
   var ABILITY_MENU_SELECTOR = '[role="menu"][aria-label^="Abilities for "]';
   var ABILITY_MENU_ROW_SELECTOR = ".at-card-row";
   var ABILITY_MENU_DESCRIPTION_SELECTOR = ".at-card-clamp";
@@ -1205,7 +1207,7 @@
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`
   ].join(", ");
-  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
+  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
   var CARD_SEARCH_INPUT_SELECTOR = ".es-cn-input, #commander-search-input";
   var CARD_SEARCH_SELECTORS = {
     combo: ".es-cn",
@@ -2814,7 +2816,7 @@ h3 {
     if (matches.size !== 1) return null;
     return [...matches][0];
   }
-  function translateAbilityText(value, description, {
+  function matchAbilityText(value, description, {
     sourceName = "",
     targets: targetNames = []
   } = {}) {
@@ -2841,8 +2843,143 @@ h3 {
       if (target) matches.add(target);
     }
     if (matches.size !== 1) return null;
-    const translated = [...matches][0];
-    return `${zhPrefix ? `${zhPrefix} - ` : ""}${translated}${suffix}`;
+    return {
+      core,
+      translated: [...matches][0],
+      zhPrefix,
+      suffix,
+      faces: allowedFaces,
+      record
+    };
+  }
+  function translateAbilityText(value, description, options = {}) {
+    const match = matchAbilityText(value, description, options);
+    if (!match) return null;
+    return `${match.zhPrefix ? `${match.zhPrefix} - ` : ""}${match.translated}${match.suffix}`;
+  }
+  function labelKey(value) {
+    return String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function addSelfMatches(matches, text, pattern, kind) {
+    pattern.lastIndex = 0;
+    for (const match of text.matchAll(pattern)) {
+      matches.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        text: match[0],
+        kind
+      });
+    }
+  }
+  function orderedNonOverlapping(matches) {
+    const sorted = [...matches].sort((left, right) => left.start - right.start || right.end - right.start - (left.end - left.start));
+    const selected = [];
+    for (const match of sorted) {
+      if (selected.some((item) => match.start < item.end && match.end > item.start)) continue;
+      selected.push(match);
+    }
+    return selected;
+  }
+  function englishSelfReferences(text, names) {
+    const matches = [];
+    const sortedNames = [...new Set(names.filter(Boolean))].sort((left, right) => right.length - left.length);
+    for (const name of sortedNames) {
+      const pattern = new RegExp(
+        `(?<![a-z0-9])${escapeRegExp(name)}(?![a-z0-9])`,
+        "gi"
+      );
+      addSelfMatches(matches, text, pattern, "name");
+    }
+    addSelfMatches(
+      matches,
+      text,
+      /\b(?:this|that)\s+(?:creature|permanent|card|land|artifact|enchantment|planeswalker|spell|object)\b/gi,
+      "self"
+    );
+    addSelfMatches(matches, text, /\bcardname\b/gi, "self");
+    addSelfMatches(matches, text, /\bit\b/gi, "self");
+    addSelfMatches(matches, text, /~/g, "self");
+    return orderedNonOverlapping(matches);
+  }
+  var CHINESE_SELF_TERMS = [
+    "此生物",
+    "该生物",
+    "此永久物",
+    "该永久物",
+    "此咒语",
+    "该咒语",
+    "此神器",
+    "该神器",
+    "此结界",
+    "该结界",
+    "此鹏洛客",
+    "该鹏洛客",
+    "此物件",
+    "该物件",
+    "此牌",
+    "该牌",
+    "它"
+  ];
+  function chineseSelfReferences(text, names) {
+    const matches = [];
+    const sortedNames = [...new Set(names.filter(Boolean))].sort((left, right) => right.length - left.length);
+    for (const name of sortedNames) {
+      addSelfMatches(matches, text, new RegExp(escapeRegExp(name), "g"), "name");
+    }
+    for (const term of [...CHINESE_SELF_TERMS].sort((left, right) => right.length - left.length)) {
+      const suffix = term === "它" ? "(?<!其)" : term.endsWith("牌") ? "(?![手库名])" : "";
+      addSelfMatches(matches, text, new RegExp(`${term === "它" ? suffix : ""}${escapeRegExp(term)}`, "g"), "self");
+    }
+    return orderedNonOverlapping(matches);
+  }
+  function translateAbilitySegments(value, description, {
+    sourceName = "",
+    targets: targetNames = [],
+    nameLinks = []
+  } = {}) {
+    const match = matchAbilityText(value, description, { sourceName, targets: targetNames });
+    if (!match) return null;
+    const prefix = match.zhPrefix ? `${match.zhPrefix} - ` : "";
+    const fullText = `${prefix}${match.translated}${match.suffix}`;
+    const rawLinks = (nameLinks ?? []).map(labelKey).filter(Boolean);
+    const links = [...new Set(rawLinks)];
+    if (rawLinks.length === 0) return [{ type: "text", text: fullText }];
+    const englishNames = [
+      ...match.faces.map((face) => face.enName),
+      match.record.en,
+      sourceName,
+      ...nameLinks
+    ];
+    const chineseNames = [
+      ...match.faces.map((face) => face.zhName),
+      match.record.zh
+    ];
+    const englishRefs = englishSelfReferences(match.core, englishNames);
+    const chineseRefs = chineseSelfReferences(match.translated, chineseNames);
+    if (englishRefs.length === 0 || englishRefs.length !== chineseRefs.length) return null;
+    const linked = new Set(links);
+    const linkedRefs = englishRefs.filter((reference) => reference.kind === "name" && linked.has(labelKey(reference.text))).length;
+    if (linkedRefs !== rawLinks.length) return null;
+    const segments = [];
+    if (prefix) segments.push({ type: "text", text: prefix });
+    let cursor = 0;
+    for (let index = 0; index < englishRefs.length; index += 1) {
+      const english = englishRefs[index];
+      const chinese = chineseRefs[index];
+      if (chinese.start < cursor) return null;
+      if (chinese.start > cursor) {
+        segments.push({ type: "text", text: match.translated.slice(cursor, chinese.start) });
+      }
+      const isLinked = english.kind === "name" && linked.has(labelKey(english.text));
+      if (isLinked) segments.push({ type: "name" });
+      else segments.push({ type: "text", text: match.translated.slice(chinese.start, chinese.end) });
+      cursor = chinese.end;
+    }
+    if (cursor < match.translated.length) {
+      segments.push({ type: "text", text: match.translated.slice(cursor) });
+    }
+    if (match.suffix) segments.push({ type: "text", text: match.suffix });
+    return segments;
   }
   var FORGE_PROMPT_ZH = /* @__PURE__ */ new Map([
     [
@@ -2909,6 +3046,32 @@ h3 {
     const translated = FORGE_PROMPT_ZH.get(core.toLowerCase());
     if (!translated) return null;
     return `${prefix}${translated}`;
+  }
+  function translatePromptTemplate(value, prompt, {
+    sourceName = ""
+  } = {}) {
+    if (!value || value.status !== "ok" || !value.record || !value.record.hasZh) return null;
+    const text = normalizePrompt(prompt);
+    if (!text) return null;
+    const record = value.record;
+    const faces = value.faceIndex === null || value.faceIndex === void 0 ? record.faces ?? [] : [record.faces[value.faceIndex]].filter(Boolean);
+    const name = promptCardName(value, faces, sourceName);
+    if (!name) return null;
+    const drawFor = /^Draw (\d+) card\(s\) for (.+?)\?$/i.exec(text);
+    if (drawFor && labelKey(drawFor[2]) === labelKey(name.en)) {
+      return [
+        { type: "name" },
+        { type: "text", text: `：抓 ${drawFor[1]} 张牌？` }
+      ];
+    }
+    if (/^Do you want to draw a card\?$/i.test(text)) {
+      return [{ type: "text", text: "你想抓一张牌吗？" }];
+    }
+    const drawQuestion = /^Do you want to draw (\d+) cards?\?$/i.exec(text);
+    if (drawQuestion) {
+      return [{ type: "text", text: `你想抓 ${drawQuestion[1]} 张牌吗？` }];
+    }
+    return null;
   }
   function splitAbilitySymbols(text) {
     const segments = [];
@@ -3010,12 +3173,20 @@ h3 {
           valid = false;
           continue;
         }
-        if (child.matches(`${QUESTION_SURFACE_NAME_SELECTOR}, .gl-card-name`)) {
-          visit(child, child);
-          continue;
-        }
-        if (PROMPT_INLINE_TAGS.has(child.tagName)) {
-          visit(child, nameElement);
+        const isName = child.matches(`${QUESTION_SURFACE_NAME_SELECTOR}, .gl-card-name`);
+        if (isName || PROMPT_INLINE_TAGS.has(child.tagName)) {
+          if (!child.hasChildNodes()) {
+            const slot = child.ownerDocument.createTextNode("");
+            child.appendChild(slot);
+            entries.push({
+              kind: isName ? "name" : nameElement ? "name" : "text",
+              node: slot,
+              original: "",
+              nameElement: isName ? child : nameElement
+            });
+            continue;
+          }
+          visit(child, isName ? child : nameElement);
           continue;
         }
         valid = false;
@@ -3024,6 +3195,49 @@ h3 {
     visit(body, null);
     if (!valid || entries.length === 0) return null;
     return { entries, text: entriesText(entries, true) };
+  }
+  function splitPromptEntries(entries) {
+    const groups = [];
+    const gaps = [[]];
+    for (const entry of entries) {
+      if (entry.kind !== "name") {
+        gaps[gaps.length - 1].push(entry);
+        continue;
+      }
+      let group = groups[groups.length - 1];
+      if (!group || group.element !== entry.nameElement) {
+        group = { element: entry.nameElement, entries: [] };
+        groups.push(group);
+        gaps.push([]);
+      }
+      group.entries.push(entry);
+    }
+    return { groups, gaps };
+  }
+  function splitPromptSegments(segments) {
+    const gaps = [""];
+    let nameCount = 0;
+    for (const segment of segments ?? []) {
+      if (segment.type === "name") {
+        nameCount += 1;
+        gaps.push("");
+      } else {
+        gaps[gaps.length - 1] += segment.text ?? "";
+      }
+    }
+    return { gaps, nameCount };
+  }
+  function planPromptSegments(entries, segments) {
+    const { groups, gaps } = splitPromptEntries(entries);
+    const split = splitPromptSegments(segments);
+    if (split.nameCount !== groups.length || split.gaps.length !== gaps.length) return null;
+    const updates = [];
+    for (let index = 0; index < gaps.length; index += 1) {
+      const plan = planBodyUpdate(gaps[index], split.gaps[index]);
+      if (!plan) return null;
+      updates.push(...plan);
+    }
+    return updates;
   }
   function collectBody(body) {
     const preview = body.getAttribute("data-testid") === "ability-preview-body";
@@ -3107,6 +3321,18 @@ h3 {
       }
     }
     return plan;
+  }
+  function promptSegmentsText(segments, name) {
+    return segments.map((segment) => segment.type === "name" ? name : segment.text ?? "").join("");
+  }
+  function prefixNameSegments(count, rule) {
+    const segments = [];
+    for (let index = 0; index < count; index += 1) {
+      if (index > 0) segments.push({ type: "text", text: "、" });
+      segments.push({ type: "name" });
+    }
+    segments.push({ type: "text", text: `：${rule}` });
+    return segments;
   }
   function cleanTargetText(value) {
     return String(value ?? "").replace(/^[\s→]+/g, "").replace(/\s+/g, " ").trim();
@@ -3234,6 +3460,7 @@ h3 {
         for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
         return;
       }
+      for (const state of binding.sourceStates?.values() ?? []) this.#restoreSourceState(state);
       this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
       if (binding.titleOriginal !== null && binding.body && binding.body.getAttribute("title") === binding.titleApplied) {
         binding.body.setAttribute("title", binding.titleOriginal);
@@ -3259,6 +3486,7 @@ h3 {
       const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
       const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
       const questionSurface = root.matches(QUESTION_SURFACE_SELECTOR);
+      const promptShell = root.matches(PROMPT_SHELL_SELECTOR);
       const abilityMenu = root.matches(ABILITY_MENU_SELECTOR);
       const abilityTooltip = root.matches(ABILITY_TOOLTIP_SELECTOR);
       let binding = this.bindings.get(root);
@@ -3268,6 +3496,7 @@ h3 {
           spellDescription,
           questionPanel,
           questionSurface,
+          promptShell,
           abilityMenu,
           abilityTooltip
         };
@@ -3284,6 +3513,7 @@ h3 {
       if (spellDescription) this.#syncSpellName(binding, root);
       else this.#syncName(binding, root);
       this.#syncBody(binding, root);
+      this.#syncSources(binding, root);
       this.#ensureValue(binding);
     }
     #processAbilityMenu(binding, root) {
@@ -3451,6 +3681,73 @@ h3 {
       }
       this.#rescanAbilityTooltips();
     }
+    #syncSources(binding, root) {
+      if (!binding.questionSurface && !binding.promptShell) return;
+      const states = binding.sourceStates ?? /* @__PURE__ */ new Map();
+      binding.sourceStates = states;
+      const seen = /* @__PURE__ */ new Set();
+      for (const element3 of root.querySelectorAll(QUESTION_SOURCE_SELECTOR)) {
+        if (seen.has(element3)) continue;
+        seen.add(element3);
+        let state = states.get(element3);
+        if (!state) {
+          const collected = collectPromptBody(element3);
+          if (!collected) continue;
+          state = {
+            body: element3,
+            entries: collected.entries,
+            originalText: collected.text,
+            applied: null
+          };
+          states.set(element3, state);
+          continue;
+        }
+        if (!entriesIntact(state.entries, state.applied)) {
+          this.#restoreSourceState(state);
+          const refreshed = collectPromptBody(element3);
+          if (!refreshed) continue;
+          state.entries = refreshed.entries;
+          state.originalText = refreshed.text;
+        }
+      }
+      for (const element3 of states.keys()) {
+        if (!element3.isConnected || !seen.has(element3)) states.delete(element3);
+      }
+    }
+    #restoreSourceState(state) {
+      if (!state?.applied) return;
+      for (const entry of state.entries ?? []) {
+        if (entry.kind === "symbol") continue;
+        const applied = state.applied.get(entry.node);
+        if (applied !== void 0 && entry.node.nodeValue === applied) {
+          entry.node.nodeValue = entry.original;
+        }
+      }
+      state.applied = null;
+    }
+    #applySources(binding, value) {
+      if (!binding.sourceStates) return;
+      if (!this.translateText || value?.status !== "ok") {
+        for (const state of binding.sourceStates.values()) this.#restoreSourceState(state);
+        return;
+      }
+      const sourceName = binding.nameOriginalName ?? "";
+      for (const state of binding.sourceStates.values()) {
+        if (!state.body.isConnected) continue;
+        if (!entriesIntact(state.entries, state.applied)) continue;
+        const original = entriesText(state.entries, true) || state.originalText;
+        const translated = translatePromptText(value, original, { sourceName }) ?? translateAbilityText(value, original, { sourceName });
+        const plan = translated ? planBodyUpdate(state.entries, translated) : null;
+        if (!plan) {
+          this.#restoreSourceState(state);
+          continue;
+        }
+        for (const { node, value: next } of plan) {
+          if (node.nodeValue !== next) node.nodeValue = next;
+        }
+        state.applied = new Map(plan.map(({ node, value: next }) => [node, next]));
+      }
+    }
     #syncSpellName(binding, root) {
       const tile = root.closest("[data-stack-item-id]") ?? root;
       const image = tile.querySelector(CARD_IMAGE_SELECTOR);
@@ -3465,7 +3762,7 @@ h3 {
       binding.key = sourceName ? normalizeName(sourceName) : null;
     }
     #syncName(binding, root) {
-      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : binding.questionSurface ? promptNameElement(root) : abilityNameElement(root);
+      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : binding.questionSurface ? promptNameElement(root) : binding.promptShell ? root.querySelector(PROMPT_SHELL_TITLE_SELECTOR) : abilityNameElement(root);
       const nameNode = nameElement ? directNameTextNode(nameElement) : null;
       if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
         binding.nameElement = nameElement;
@@ -3485,7 +3782,7 @@ h3 {
       binding.key = binding.nameOriginalName ? normalizeName(binding.nameOriginalName) : null;
     }
     #syncBody(binding, root) {
-      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.questionSurface ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.questionSurface ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR) : binding.promptShell ? root.querySelector(PROMPT_SHELL_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
       const collected = body ? binding.questionSurface ? collectPromptBody(body) : collectBody(body) : null;
       if (!body || !collected) {
         binding.body = null;
@@ -3554,6 +3851,7 @@ h3 {
       }
       this.#applyName(binding, value);
       this.#applyBody(binding, value);
+      this.#applySources(binding, value);
     }
     #applyName(binding, value) {
       if (!this.translateNames || !binding.nameNode?.isConnected) return;
@@ -3579,10 +3877,25 @@ h3 {
       if (!this.translateText) return;
       const targets = this.#targetNamesFor(binding);
       const sourceName = binding.nameOriginalName ?? "";
-      const translated = value?.status === "ok" ? (binding.questionPanel || binding.questionSurface ? translatePromptText(value, binding.bodyOriginalText, { sourceName }) : null) ?? translateAbilityText(value, binding.bodyOriginalText, {
-        sourceName,
-        targets
-      }) : null;
+      let translated = null;
+      if (value?.status === "ok") {
+        if (binding.questionPanel || binding.questionSurface || binding.promptShell) {
+          translated = translatePromptText(value, binding.bodyOriginalText, { sourceName });
+          if (!translated) {
+            const segments = translatePromptTemplate(value, binding.bodyOriginalText, { sourceName });
+            if (segments) {
+              const zhName = translatePromptCardName(value, sourceName) ?? translatedLabel(value) ?? "";
+              translated = promptSegmentsText(segments, zhName);
+            }
+          }
+        }
+        if (!translated) {
+          translated = translateAbilityText(value, binding.bodyOriginalText, {
+            sourceName,
+            targets
+          });
+        }
+      }
       if (!translated) {
         this.#restoreBody(binding);
         return;
@@ -3609,53 +3922,58 @@ h3 {
      */
     #applyQuestionSurfaceBody(binding, value) {
       const entries = binding.bodyEntries;
+      const { groups } = splitPromptEntries(entries);
       const sourceName = binding.nameOriginalName ?? "";
-      const nameEntries = entries.filter((entry) => entry.kind === "name");
-      const lastNamedIndex = entries.reduce(
-        (last, entry, index) => entry.kind === "name" ? index : last,
-        -1
-      );
-      const suffixEntries = entries.slice(lastNamedIndex + 1).filter((entry) => entry.kind !== "name");
       const ok = value?.status === "ok";
       const zhName = ok ? translatePromptCardName(value, sourceName) ?? translatedLabel(value) : null;
-      if (this.translateNames && zhName) {
-        const groups = /* @__PURE__ */ new Map();
-        for (const entry of nameEntries) {
-          const group = groups.get(entry.nameElement) ?? [];
-          group.push(entry);
-          groups.set(entry.nameElement, group);
-        }
-        for (const group of groups.values()) {
-          const original = group.map((entry) => entry.original ?? "").join("");
-          if (sourceName && original.replace(/\s+/g, " ").trim().toLowerCase() !== sourceName.replace(/\s+/g, " ").trim().toLowerCase()) {
-            continue;
-          }
-          for (let index = 0; index < group.length; index += 1) {
-            const entry = group[index];
-            const next = index === 0 ? replacePreservingWhitespace(entry.original ?? "", zhName) : "";
-            if (entry.node.nodeValue !== next) entry.node.nodeValue = next;
-          }
-        }
-      } else {
-        this.#restoreBodyEntries(binding, (entry) => entry.kind === "name");
-      }
-      if (this.translateText && suffixEntries.length > 0) {
+      const nameLinks = groups.map((group) => group.entries.map((entry) => entry.original ?? "").join("").trim());
+      let textPlan = null;
+      if (this.translateText && ok) {
         const fullOriginal = entriesText(entries, true);
-        const fullTranslated = ok ? translatePromptText(value, fullOriginal, { sourceName }) : null;
-        let suffixTranslated = fullTranslated;
-        if (suffixTranslated && zhName && suffixTranslated.startsWith(zhName)) {
-          suffixTranslated = suffixTranslated.slice(zhName.length);
+        const promptTranslated = translatePromptText(value, fullOriginal, { sourceName });
+        if (promptTranslated && groups.length === 1 && zhName && promptTranslated.startsWith(zhName)) {
+          textPlan = planPromptSegments(entries, [
+            { type: "name" },
+            { type: "text", text: promptTranslated.slice(zhName.length) }
+          ]);
         }
-        const plan = suffixTranslated ? planBodyUpdate(suffixEntries, suffixTranslated) : null;
-        if (plan) {
-          for (const { node, value: next } of plan) {
-            if (node.nodeValue !== next) node.nodeValue = next;
+        if (!textPlan) {
+          const promptSegments = translatePromptTemplate(value, fullOriginal, { sourceName });
+          if (promptSegments) textPlan = planPromptSegments(entries, promptSegments);
+        }
+        if (!textPlan) {
+          const segments = translateAbilitySegments(value, fullOriginal, {
+            sourceName,
+            nameLinks
+          });
+          if (segments) textPlan = planPromptSegments(entries, segments);
+        }
+        if (!textPlan) {
+          const rule = translateAbilityText(value, fullOriginal, { sourceName });
+          if (rule) {
+            textPlan = planPromptSegments(entries, prefixNameSegments(groups.length, rule));
           }
-        } else {
-          this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
+        }
+      }
+      for (const group of groups) {
+        const original = group.entries.map((entry) => entry.original ?? "").join("");
+        const label = this.translateNames && zhName ? zhName : original;
+        for (let index = 0; index < group.entries.length; index += 1) {
+          const entry = group.entries[index];
+          const next = index === 0 ? this.translateNames && zhName ? replacePreservingWhitespace(entry.original ?? "", label) : entry.original ?? "" : this.translateNames && zhName ? "" : entry.original ?? "";
+          if (entry.node.nodeValue !== next) entry.node.nodeValue = next;
+        }
+      }
+      if (textPlan) {
+        for (const { node, value: next } of textPlan) {
+          if (node.nodeValue !== next) node.nodeValue = next;
         }
       } else {
-        this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
+        for (const entry of entries) {
+          if (entry.kind !== "text") continue;
+          const original = entry.original ?? "";
+          if (entry.node.nodeValue !== original) entry.node.nodeValue = original;
+        }
       }
       const applied = /* @__PURE__ */ new Map();
       for (const entry of entries) {
@@ -3672,7 +3990,7 @@ h3 {
         const clean = cleanTargetText(value);
         if (clean) names.push(clean);
       };
-      if (binding.questionPanel || binding.questionSurface) return [];
+      if (binding.questionPanel || binding.questionSurface || binding.promptShell) return [];
       if (binding.spellDescription) {
         const tile = binding.root.closest("[data-stack-item-id]") ?? binding.root;
         for (const label of tile.querySelectorAll("span[title]")) {
@@ -4972,6 +5290,10 @@ h3 {
     { en: "Disable auto-yields", zh: "停用自动让过", where: GAME },
     { en: "Pass", zh: "让过", where: GAME },
     { en: "Waiting on you", zh: "正在等待你操作", where: GAME },
+    { en: "ALPHA STRIKE", zh: "全体攻击" },
+    { en: "ATTACKING", zh: "正在攻击" },
+    { en: "attacking", zh: "正在攻击" },
+    { en: "Opponent is deciding.", zh: "对手正在决策。" },
     { en: "Waiting", zh: "等待中", where: GAME },
     { en: "Your turn", zh: "你的回合", where: GAME },
     { en: "YOUR MOVE", zh: "轮到你行动", where: GAME },
@@ -4991,6 +5313,9 @@ h3 {
     { en: "Pending actions", zh: "待处理动作", where: GAME },
     { en: "Answer the prompt", zh: "回应提示", where: GAME },
     { en: "Answering", zh: "回应中", where: GAME },
+    { en: "· answering", zh: "·" },
+    { en: "in the panel above the hand", zh: "请在上方面板回答" },
+    { en: "in the window above", zh: "请在上方窗口中回答" },
     { en: "The players are sideboarding.", zh: "牌手们正在替换备牌。", where: GAME },
     { en: "Both players are sideboarding.", zh: "双方牌手正在替换备牌。", where: GAME },
     { en: "Waiting for", zh: "正在等待", where: GAME },
@@ -7636,6 +7961,26 @@ h3 {
     {
       re: /^Application order, (\d+) replacement (?:effect|effects)(?: to apply, (\d+) not applied)?\. The leftmost applies first; each later one applies only if it still can\.$/,
       zh: (match) => match[2] ? `替代性效应的生效顺序：${match[1]} 个待生效，${match[2]} 个未生效。最左侧的最先生效；之后每个仅在仍适用时生效。` : `替代性效应的生效顺序：共 ${match[1]} 个。最左侧的最先生效；之后每个仅在仍适用时生效。`
+    },
+    {
+      re: /^(.+) is deciding\.$/,
+      zh: (match) => `${match[1]}正在决策。`
+    },
+    {
+      re: /^Choose (\d+) (?:card|cards|card\(s\)) to discard to hand size$/,
+      zh: (match) => `选择 ${match[1]} 张牌弃掉，直到手牌上限`
+    },
+    {
+      re: /^(\d+) picked of (\d+), (\d+) more needed$/,
+      zh: (match) => `已选 ${match[1]} 张，共需 ${match[2]} 张，还差 ${match[3]} 张`
+    },
+    {
+      re: /^(\d+) picked of (\d+)$/,
+      zh: (match) => `已选 ${match[1]} 张，共需 ${match[2]} 张`
+    },
+    {
+      re: /^(\d+) attacking$/,
+      zh: (match) => `${match[1]} 个正在攻击`
     }
   ];
   var UI_RULES = rules;

@@ -7,13 +7,19 @@ import {
   resolveName,
 } from '../src/cards/records.js';
 import {
+  academyRector,
+  barrowgoyf,
+  coastalPiracy,
+  kaaliaOfTheVast,
   lightningBolt,
   llanowarElves,
   minscAndBoo,
   momirAvatar,
   sealOfFire,
+  selvalaHeartOfTheWilds,
   slimefootAndSquee,
   solemnSimulacrum,
+  sylvanLibrary,
 } from './fixtures.js';
 import {
   createCatalog,
@@ -412,6 +418,204 @@ test('decision-surface prompts translate linked card names without flattening th
   assert.equal(link.textContent, '黏足与斯奎');
   assert.equal(question.textContent, chinese);
   assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
+test('decision-surface Oracle rules keep an inline card name translated for self-reference wording', async () => {
+  const { document, catalog, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question" class="pk-frame">
+        <div class="pk-title"><button type="button">Barrowgoyf</button></div>
+        <p class="pk-question"><span>Whenever </span><button type="button" class="wr-surface-card-name">Barrowgoyf</button><span> deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.</span></p>
+        <div class="pk-frame-foot"><button>Yes</button><button>No</button></div>
+      </div>
+    `,
+    values: { [barrowgoyf.name.toLowerCase()]: okValue(barrowgoyf) },
+  });
+  await settle();
+  localizer.flush();
+
+  const title = document.querySelector('.pk-title > button');
+  const question = document.querySelector('.pk-question');
+  const link = question.querySelector('.wr-surface-card-name');
+  assert.equal(title.textContent, '墓冢耶夫');
+  assert.equal(link.textContent, '墓冢耶夫');
+  assert.equal(question.querySelectorAll('button').length, 1);
+  assert.equal(question.textContent, '每当墓冢耶夫对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。');
+
+  localizer.setTranslateNames(false);
+  assert.equal(link.textContent, 'Barrowgoyf');
+  assert.equal(
+    question.textContent,
+    '每当Barrowgoyf对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。',
+  );
+  localizer.setTranslateText(false);
+  assert.equal(
+    question.textContent,
+    'Whenever Barrowgoyf deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.',
+  );
+  localizer.setTranslateNames(true);
+  localizer.setTranslateText(true);
+  assert.equal(link.textContent, '墓冢耶夫');
+  assert.equal(question.querySelectorAll('button').length, 1);
+  assert.equal(question.textContent, '每当墓冢耶夫对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。');
+  assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
+test('an in-body pronoun self-reference is translated without turning the pronoun into a new link', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Academy Rector</button></div>
+        <p class="pk-question"><span>When </span><button type="button" class="wr-surface-card-name">Academy Rector</button><span> dies, you may exile it. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle.</span></p>
+      </div>
+    `,
+    values: { [academyRector.name.toLowerCase()]: okValue(academyRector) },
+  });
+  await settle();
+  localizer.flush();
+  const question = document.querySelector('.pk-question');
+  assert.equal(question.querySelectorAll('.wr-surface-card-name').length, 1);
+  assert.equal(question.querySelector('.wr-surface-card-name').textContent, '学院教务长');
+  assert.equal(
+    question.textContent,
+    '当学院教务长死去时，你可以将它放逐。若你如此作，则从你的牌库中搜寻一张结界牌，将该牌放进战场，然后洗牌。',
+  );
+  localizer.stop();
+});
+
+test('an unalignable short Chinese name still shows the full official rule with a card-name label', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Kaalia of the Vast</button></div>
+        <p class="pk-question"><span>Whenever </span><button type="button" class="wr-surface-card-name">Kaalia</button><span> attacks an opponent, you may put an Angel, Demon, or Dragon creature card from your hand onto the battlefield tapped and attacking that opponent.</span></p>
+      </div>
+    `,
+    values: { [kaaliaOfTheVast.name.toLowerCase()]: okValue(kaaliaOfTheVast) },
+  });
+  await settle();
+  localizer.flush();
+  const question = document.querySelector('.pk-question');
+  assert.equal(question.querySelectorAll('button').length, 1);
+  assert.equal(question.querySelector('button').textContent, '穹境的卡莉雅');
+  assert.equal(
+    question.textContent,
+    '穹境的卡莉雅：每当卡莉雅攻击任一对手时，你可以将一张天使，恶魔或龙生物牌从你手上横置放进战场，且正向该对手进行攻击。',
+  );
+  localizer.stop();
+});
+
+test('the prompt-shell modal translates both its title and Oracle body', async () => {
+  const { document, catalog, localizer } = boot({
+    body: `
+      <div data-prompt-shell>
+        <h2 class="pk-title">Barrowgoyf</h2>
+        <p class="pk-question">Whenever Barrowgoyf deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.</p>
+      </div>
+    `,
+    values: { [barrowgoyf.name.toLowerCase()]: okValue(barrowgoyf) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(document.querySelector('.pk-title').textContent, '墓冢耶夫');
+  assert.equal(
+    document.querySelector('.pk-question').textContent,
+    '每当此生物对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。',
+  );
+  localizer.setTranslateText(false);
+  assert.equal(
+    document.querySelector('.pk-question').textContent,
+    'Whenever Barrowgoyf deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.',
+  );
+  localizer.setTranslateText(true);
+  assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
+test('decision-surface Oracle rules without a card-name link still translate completely', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Coastal Piracy</button></div>
+        <p class="pk-question">Whenever a creature you control deals combat damage to an opponent, you may draw a card.</p>
+      </div>
+    `,
+    values: { [coastalPiracy.name.toLowerCase()]: okValue(coastalPiracy) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(
+    document.querySelector('.pk-question').textContent,
+    '每当一个由你操控的生物向任一对手造成战斗伤害时，你可以抓一张牌。',
+  );
+  localizer.stop();
+});
+
+test('runtime Forge questions such as drawing cards keep their source name link', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Sylvan Library</button></div>
+        <p class="pk-question"><span>Draw 2 card(s) for </span><button type="button" class="wr-surface-card-name">Sylvan Library</button><span>?</span></p>
+      </div>
+    `,
+    values: { [sylvanLibrary.name.toLowerCase()]: okValue(sylvanLibrary) },
+  });
+  await settle();
+  localizer.flush();
+  const question = document.querySelector('.pk-question');
+  assert.equal(question.querySelectorAll('.wr-surface-card-name').length, 1);
+  assert.equal(question.querySelector('.wr-surface-card-name').textContent, '森林图书馆');
+  assert.equal(question.textContent, '森林图书馆：抓 2 张牌？');
+  localizer.setTranslateNames(false);
+  assert.equal(question.textContent, 'Sylvan Library：抓 2 张牌？');
+  localizer.stop();
+});
+
+test('a generated yes/no question and its italic Oracle source line are both translated', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Selvala, Heart of the Wilds</button></div>
+        <p class="pk-question">Do you want to draw a card?</p>
+        <p class="pk-source">Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.</p>
+      </div>
+    `,
+    values: { [selvalaHeartOfTheWilds.name.toLowerCase()]: okValue(selvalaHeartOfTheWilds) },
+  });
+  await settle();
+  localizer.flush();
+  const question = document.querySelector('.pk-question');
+  const source = document.querySelector('.pk-source');
+  assert.equal(question.textContent, '你想抓一张牌吗？');
+  assert.equal(
+    source.textContent,
+    '每当另一个生物进场时，如果其力量比每个其他生物都大，则其操控者可以抓一张牌。',
+  );
+  localizer.setTranslateText(false);
+  assert.equal(question.textContent, 'Do you want to draw a card?');
+  assert.equal(
+    source.textContent,
+    "Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.",
+  );
+  localizer.stop();
+});
+
+test('the prompt shell can flatten a runtime Forge question without a card link', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-prompt-shell>
+        <h2 class="pk-title">Sylvan Library</h2>
+        <p class="pk-question">Draw 2 card(s) for Sylvan Library?</p>
+      </div>
+    `,
+    values: { [sylvanLibrary.name.toLowerCase()]: okValue(sylvanLibrary) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(document.querySelector('.pk-question').textContent, '森林图书馆：抓 2 张牌？');
   localizer.stop();
 });
 

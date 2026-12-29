@@ -1,19 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { translateAbilityText, translatePromptText } from '../src/cards/ability-text.js';
+import {
+  translateAbilitySegments,
+  translateAbilityText,
+  translatePromptTemplate,
+  translatePromptText,
+} from '../src/cards/ability-text.js';
 import {
   buildRecord,
   resolutionToValue,
   resolveName,
 } from '../src/cards/records.js';
 import {
+  academyRector,
+  barrowgoyf,
+  coastalPiracy,
   fable,
+  kaaliaOfTheVast,
   lightningBolt,
   llanowarElves,
   momirAvatar,
   sealOfFire,
+  selvalaHeartOfTheWilds,
   slimefootAndSquee,
   solemnSimulacrum,
+  sylvanLibrary,
 } from './fixtures.js';
 
 function okValue(item, requested = item.name) {
@@ -153,5 +164,102 @@ test('fixed Forge rules questions translate with the source card name', () => {
       { sourceName: 'Slimefoot and Squee' },
     ),
     null,
+  );
+});
+
+test('Oracle rule templates mark only linked card-name self references', () => {
+  const value = okValue(barrowgoyf);
+  const description = 'Whenever Barrowgoyf deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.';
+  assert.deepEqual(
+    translateAbilitySegments(value, description, {
+      sourceName: barrowgoyf.name,
+      nameLinks: ['Barrowgoyf'],
+    }),
+    [
+      { type: 'text', text: '每当' },
+      { type: 'name' },
+      {
+        type: 'text',
+        text: '对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。',
+      },
+    ],
+  );
+});
+
+test('pronoun and that-card self references stay text unless the prompt linked them', () => {
+  const value = okValue(academyRector);
+  const one = 'When Academy Rector dies, you may exile it. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle.';
+  const segments = translateAbilitySegments(value, one, {
+    sourceName: academyRector.name,
+    nameLinks: ['Academy Rector'],
+  });
+  assert.equal(segments.filter((segment) => segment.type === 'name').length, 1);
+  assert.equal(segments.map((segment) => segment.text ?? '').join(''), '当死去时，你可以将它放逐。若你如此作，则从你的牌库中搜寻一张结界牌，将该牌放进战场，然后洗牌。');
+
+  const two = 'When Academy Rector dies, you may exile Academy Rector. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle.';
+  assert.equal(
+    translateAbilitySegments(value, two, {
+      sourceName: academyRector.name,
+      nameLinks: ['Academy Rector', 'Academy Rector'],
+    }).filter((segment) => segment.type === 'name').length,
+    2,
+  );
+});
+
+test('short translated names that cannot be aligned return no inline template but still translate', () => {
+  const value = okValue(kaaliaOfTheVast);
+  const description = 'Whenever Kaalia attacks an opponent, you may put an Angel, Demon, or Dragon creature card from your hand onto the battlefield tapped and attacking that opponent.';
+  assert.equal(
+    translateAbilitySegments(value, description, {
+      sourceName: kaaliaOfTheVast.name,
+      nameLinks: ['Kaalia'],
+    }),
+    null,
+  );
+  assert.equal(
+    translateAbilityText(value, description, { sourceName: kaaliaOfTheVast.name }),
+    '每当卡莉雅攻击任一对手时，你可以将一张天使，恶魔或龙生物牌从你手上横置放进战场，且正向该对手进行攻击。',
+  );
+});
+
+test('Oracle rules without a source self reference return one complete Chinese text segment', () => {
+  const cases = [
+    [coastalPiracy, 'Whenever a creature you control deals combat damage to an opponent, you may draw a card.', '每当一个由你操控的生物向任一对手造成战斗伤害时，你可以抓一张牌。'],
+    [selvalaHeartOfTheWilds, "Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.", '每当另一个生物进场时，如果其力量比每个其他生物都大，则其操控者可以抓一张牌。'],
+    [sylvanLibrary, 'At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.', '在你的抓牌步骤开始时，你可以额外抓两张牌。若你如此作，则从你手上选择两张本回合所抓的牌。对每张这类牌而言，除非支付4点生命，否则便将该牌置于你的牌库顶。'],
+  ];
+  for (const [card, description, chinese] of cases) {
+    assert.deepEqual(
+      translateAbilitySegments(okValue(card), description, {
+        sourceName: card.name,
+        nameLinks: [],
+      }),
+      [{ type: 'text', text: chinese }],
+    );
+  }
+});
+
+test('runtime draw-for-card questions become segmented prompts with one name slot', () => {
+  const value = okValue(sylvanLibrary);
+  assert.deepEqual(
+    translatePromptTemplate(value, 'Draw 2 card(s) for Sylvan Library?', {
+      sourceName: sylvanLibrary.name,
+    }),
+    [
+      { type: 'name' },
+      { type: 'text', text: '：抓 2 张牌？' },
+    ],
+  );
+  assert.equal(
+    translatePromptTemplate(value, 'Draw 2 card(s) for another card?', {
+      sourceName: sylvanLibrary.name,
+    }),
+    null,
+  );
+  assert.deepEqual(
+    translatePromptTemplate(value, 'Do you want to draw a card?', {
+      sourceName: sylvanLibrary.name,
+    }),
+    [{ type: 'text', text: '你想抓一张牌吗？' }],
   );
 });

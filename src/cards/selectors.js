@@ -14,8 +14,6 @@ export const CARD_NAME_SELECTORS = [
   // The settings page reuses this test id for a radio group; only the
   // card-face label itself is a card-name surface.
   '[data-testid="card-name-overlay"]:not([role="radiogroup"])',
-  // Game prompts name their source card in the prompt-shell heading.
-  '[data-prompt-shell] .pk-title',
   // The newer prompt renderer turns card references into buttons.
   '.wr-surface-card-name',
 ];
@@ -64,6 +62,17 @@ export const QUESTION_SURFACE_BODY_SELECTOR = '.pk-question';
 export const QUESTION_SURFACE_NAME_SELECTOR = '.wr-surface-card-name';
 
 /**
+ * The prompt-shell modal uses the same heading/question structure as the
+ * decision surface, but renders both as plain text instead of card links.
+ */
+export const PROMPT_SHELL_SELECTOR = '[data-prompt-shell]';
+export const PROMPT_SHELL_TITLE_SELECTOR = '.pk-title';
+export const PROMPT_SHELL_BODY_SELECTOR = '.pk-question';
+
+/** The italic Oracle/source explanation shown below some generated questions. */
+export const QUESTION_SOURCE_SELECTOR = '.pk-source';
+
+/**
  * Ability selection menus (for example planeswalker loyalty abilities) render
  * each rules line inside an `.at-card-clamp`. The menu's accessible name is
  * the only place that identifies the source card.
@@ -79,7 +88,7 @@ export const CARD_NAME_SKIP_SELECTOR = [
   `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`,
 ].join(', ');
 
-export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
+export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
 
 /**
  * Card-library lookup controls. The deck editor's add-card field and its

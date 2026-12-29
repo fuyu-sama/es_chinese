@@ -136,16 +136,6 @@ test('disabling name translation restores the original and re-enabling does not 
   localizer.destroy();
 });
 
-test('prompt-shell titles use the same card-name translation', async () => {
-  const { document, localizer } = boot({
-    body: '<div data-prompt-shell><h2 class="pk-title">Lightning Bolt</h2></div>',
-    values: { 'lightning bolt': okValue(lightningBolt) },
-  });
-  await settle();
-  assert.equal(document.querySelector('.pk-title').textContent, '闪电击');
-  localizer.destroy();
-});
-
 test('new prompt card-name links are translated outside prompts and left to the stack localizer inside them', async () => {
   const { document, localizer } = boot({
     body: `

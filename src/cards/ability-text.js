@@ -203,7 +203,7 @@ function targetForFace(face, description, names, targetNames) {
  * card-name/self references and a few known wording differences; an unknown
  * ability returns null instead of guessing at a different line from the card.
  */
-export function translateAbilityText(value, description, {
+function matchAbilityText(value, description, {
   sourceName = '',
   targets: targetNames = [],
 } = {}) {
@@ -237,8 +237,176 @@ export function translateAbilityText(value, description, {
   }
   if (matches.size !== 1) return null;
 
-  const translated = [...matches][0];
-  return `${zhPrefix ? `${zhPrefix} - ` : ''}${translated}${suffix}`;
+  return {
+    core,
+    translated: [...matches][0],
+    zhPrefix,
+    suffix,
+    faces: allowedFaces,
+    record,
+  };
+}
+
+/**
+ * Translate a Forge stack ability description from the matching mtgch card's
+ * English and Chinese rules text. The lookup is exact after normalizing only
+ * card-name/self references and a few known wording differences; an unknown
+ * ability returns null instead of guessing at a different line from the card.
+ */
+export function translateAbilityText(value, description, options = {}) {
+  const match = matchAbilityText(value, description, options);
+  if (!match) return null;
+  return `${match.zhPrefix ? `${match.zhPrefix} - ` : ''}${match.translated}${match.suffix}`;
+}
+
+function labelKey(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function addSelfMatches(matches, text, pattern, kind) {
+  pattern.lastIndex = 0;
+  for (const match of text.matchAll(pattern)) {
+    matches.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      text: match[0],
+      kind,
+    });
+  }
+}
+
+function orderedNonOverlapping(matches) {
+  const sorted = [...matches].sort((left, right) => (
+    left.start - right.start || (right.end - right.start) - (left.end - left.start)
+  ));
+  const selected = [];
+  for (const match of sorted) {
+    if (selected.some((item) => match.start < item.end && match.end > item.start)) continue;
+    selected.push(match);
+  }
+  return selected;
+}
+
+function englishSelfReferences(text, names) {
+  const matches = [];
+  const sortedNames = [...new Set(names.filter(Boolean))]
+    .sort((left, right) => right.length - left.length);
+  for (const name of sortedNames) {
+    const pattern = new RegExp(
+      `(?<![a-z0-9])${escapeRegExp(name)}(?![a-z0-9])`,
+      'gi',
+    );
+    addSelfMatches(matches, text, pattern, 'name');
+  }
+  addSelfMatches(
+    matches,
+    text,
+    /\b(?:this|that)\s+(?:creature|permanent|card|land|artifact|enchantment|planeswalker|spell|object)\b/gi,
+    'self',
+  );
+  addSelfMatches(matches, text, /\bcardname\b/gi, 'self');
+  addSelfMatches(matches, text, /\bit\b/gi, 'self');
+  addSelfMatches(matches, text, /~/g, 'self');
+  return orderedNonOverlapping(matches);
+}
+
+const CHINESE_SELF_TERMS = [
+  '此生物',
+  '该生物',
+  '此永久物',
+  '该永久物',
+  '此咒语',
+  '该咒语',
+  '此神器',
+  '该神器',
+  '此结界',
+  '该结界',
+  '此鹏洛客',
+  '该鹏洛客',
+  '此物件',
+  '该物件',
+  '此牌',
+  '该牌',
+  '它',
+];
+
+function chineseSelfReferences(text, names) {
+  const matches = [];
+  const sortedNames = [...new Set(names.filter(Boolean))]
+    .sort((left, right) => right.length - left.length);
+  for (const name of sortedNames) {
+    addSelfMatches(matches, text, new RegExp(escapeRegExp(name), 'g'), 'name');
+  }
+  for (const term of [...CHINESE_SELF_TERMS].sort((left, right) => right.length - left.length)) {
+    const suffix = term === '它'
+      ? '(?<!其)'
+      : term.endsWith('牌')
+        ? '(?![手库名])'
+        : '';
+    addSelfMatches(matches, text, new RegExp(`${term === '它' ? suffix : ''}${escapeRegExp(term)}`, 'g'), 'self');
+  }
+  return orderedNonOverlapping(matches);
+}
+
+/**
+ * Translate a prompt rule line into text/name segments. Name segments mark
+ * positions where the UI should reuse an existing card-name button. This
+ * returns null when the official Chinese line cannot be aligned safely with
+ * the English self references; callers may still use translateAbilityText.
+ */
+export function translateAbilitySegments(value, description, {
+  sourceName = '',
+  targets: targetNames = [],
+  nameLinks = [],
+} = {}) {
+  const match = matchAbilityText(value, description, { sourceName, targets: targetNames });
+  if (!match) return null;
+  const prefix = match.zhPrefix ? `${match.zhPrefix} - ` : '';
+  const fullText = `${prefix}${match.translated}${match.suffix}`;
+  const rawLinks = (nameLinks ?? []).map(labelKey).filter(Boolean);
+  const links = [...new Set(rawLinks)];
+  if (rawLinks.length === 0) return [{ type: 'text', text: fullText }];
+
+  const englishNames = [
+    ...match.faces.map((face) => face.enName),
+    match.record.en,
+    sourceName,
+    ...nameLinks,
+  ];
+  const chineseNames = [
+    ...match.faces.map((face) => face.zhName),
+    match.record.zh,
+  ];
+  const englishRefs = englishSelfReferences(match.core, englishNames);
+  const chineseRefs = chineseSelfReferences(match.translated, chineseNames);
+  if (englishRefs.length === 0 || englishRefs.length !== chineseRefs.length) return null;
+
+  const linked = new Set(links);
+  const linkedRefs = englishRefs.filter((reference) => (
+    reference.kind === 'name' && linked.has(labelKey(reference.text))
+  )).length;
+  if (linkedRefs !== rawLinks.length) return null;
+
+  const segments = [];
+  if (prefix) segments.push({ type: 'text', text: prefix });
+  let cursor = 0;
+  for (let index = 0; index < englishRefs.length; index += 1) {
+    const english = englishRefs[index];
+    const chinese = chineseRefs[index];
+    if (chinese.start < cursor) return null;
+    if (chinese.start > cursor) {
+      segments.push({ type: 'text', text: match.translated.slice(cursor, chinese.start) });
+    }
+    const isLinked = english.kind === 'name' && linked.has(labelKey(english.text));
+    if (isLinked) segments.push({ type: 'name' });
+    else segments.push({ type: 'text', text: match.translated.slice(chinese.start, chinese.end) });
+    cursor = chinese.end;
+  }
+  if (cursor < match.translated.length) {
+    segments.push({ type: 'text', text: match.translated.slice(cursor) });
+  }
+  if (match.suffix) segments.push({ type: 'text', text: match.suffix });
+  return segments;
 }
 
 const FORGE_PROMPT_ZH = new Map([
@@ -331,6 +499,40 @@ export function translatePromptText(value, prompt, {
   const translated = FORGE_PROMPT_ZH.get(core.toLowerCase());
   if (!translated) return null;
   return `${prefix}${translated}`;
+}
+
+/**
+ * Forge also generates short yes/no questions that are not Oracle lines, such
+ * as "Draw 2 card(s) for Sylvan Library?". Return prompt segments when the
+ * source card's name is known, keeping its existing link as a name slot.
+ */
+export function translatePromptTemplate(value, prompt, {
+  sourceName = '',
+} = {}) {
+  if (!value || value.status !== 'ok' || !value.record || !value.record.hasZh) return null;
+  const text = normalizePrompt(prompt);
+  if (!text) return null;
+  const record = value.record;
+  const faces = value.faceIndex === null || value.faceIndex === undefined
+    ? record.faces ?? []
+    : [record.faces[value.faceIndex]].filter(Boolean);
+  const name = promptCardName(value, faces, sourceName);
+  if (!name) return null;
+  const drawFor = /^Draw (\d+) card\(s\) for (.+?)\?$/i.exec(text);
+  if (drawFor && labelKey(drawFor[2]) === labelKey(name.en)) {
+    return [
+      { type: 'name' },
+      { type: 'text', text: `：抓 ${drawFor[1]} 张牌？` },
+    ];
+  }
+  if (/^Do you want to draw a card\?$/i.test(text)) {
+    return [{ type: 'text', text: '你想抓一张牌吗？' }];
+  }
+  const drawQuestion = /^Do you want to draw (\d+) cards?\?$/i.exec(text);
+  if (drawQuestion) {
+    return [{ type: 'text', text: `你想抓 ${drawQuestion[1]} 张牌吗？` }];
+  }
+  return null;
 }
 
 export function splitAbilitySymbols(text) {

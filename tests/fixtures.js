@@ -248,3 +248,183 @@ export const minscAndBoo = {
   zhs_card: null,
   other_faces: [],
 };
+
+export const coastalPiracy = {
+  "name": "Coastal Piracy",
+  "oracle_id": "8a05ec32-7b0c-4f23-a4f7-413301c2a70a",
+  "scryfall_id": "coastalPiracy-1",
+  "face_name": null,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a creature you control deals combat damage to an opponent, you may draw a card.",
+  "zhs_oracle": {
+    "name": "沿海盗虐",
+    "face_name": null,
+    "type_line": "结界",
+    "oracle_text": "每当一个由你操控的生物向任一对手造成战斗伤害时，你可以抓一张牌。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": null,
+  "other_faces": []
+};
+
+export const selvalaHeartOfTheWilds = {
+  "name": "Selvala, Heart of the Wilds",
+  "oracle_id": "1d725121-e50c-42f0-9128-56802f07c89e",
+  "scryfall_id": "selvalaHeartOfTheWilds-1",
+  "face_name": null,
+  "type_line": "Legendary Creature — Elf Scout",
+  "oracle_text": "Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.\n{G}, {T}: Add X mana in any combination of colors, where X is the greatest power among creatures you control.",
+  "zhs_oracle": {
+    "name": "荒野之心塞瓦拉",
+    "face_name": null,
+    "type_line": "传奇生物～妖精／斥候",
+    "oracle_text": "每当另一个生物进场时，如果其力量比每个其他生物都大，则其操控者可以抓一张牌。\n{G}，{T}：加X点法术力，其颜色组合由你选择，X为由你操控之生物中的最大力量。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "荒野之心塞瓦拉",
+    "face_name": null,
+    "type_line": "传奇生物～妖精／斥候",
+    "printed_text": "每当另一个生物进战场时，如果其力量比每个其他生物都大，则其操控者可以抓一张牌。\\n{G}，{T}：加X点法术力，其颜色组合由你选择，X为由你操控之生物中的最大力量。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 629188
+  },
+  "other_faces": []
+};
+
+export const academyRector = {
+  "name": "Academy Rector",
+  "oracle_id": "e3c85068-b4b6-40b9-a16c-5c3b2d059ec4",
+  "scryfall_id": "academyRector-1",
+  "face_name": null,
+  "type_line": "Creature — Human Cleric",
+  "oracle_text": "When this creature dies, you may exile it. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle.",
+  "zhs_oracle": {
+    "name": "学院教务长",
+    "face_name": null,
+    "type_line": "生物～人类／僧侣",
+    "oracle_text": "当此生物死去时，你可以将它放逐。若你如此作，则从你的牌库中搜寻一张结界牌，将该牌放进战场，然后洗牌。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "学院教务长",
+    "face_name": null,
+    "type_line": "生物～僧侣",
+    "printed_text": "当学院教务长从场上置入任何坟墓场时，你可将学院教务长移出游戏。若你如此做，则从你的牌库中搜寻一张结界牌，并将其放置进场。然后将你的牌库洗牌。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Traditional",
+    "multiverse_id": null
+  },
+  "other_faces": []
+};
+
+export const kaaliaOfTheVast = {
+  "name": "Kaalia of the Vast",
+  "oracle_id": "cb8d80c9-ed58-4f2d-aa8c-c383370c7f1a",
+  "scryfall_id": "kaaliaOfTheVast-1",
+  "face_name": null,
+  "type_line": "Legendary Creature — Human Cleric",
+  "oracle_text": "Flying\nWhenever Kaalia attacks an opponent, you may put an Angel, Demon, or Dragon creature card from your hand onto the battlefield tapped and attacking that opponent.",
+  "zhs_oracle": {
+    "name": "穹境的卡莉雅",
+    "face_name": null,
+    "type_line": "传奇生物～人类／僧侣",
+    "oracle_text": "飞行\n每当卡莉雅攻击任一对手时，你可以将一张天使，恶魔或龙生物牌从你手上横置放进战场，且正向该对手进行攻击。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "穹境的卡莉雅",
+    "face_name": null,
+    "type_line": "传奇生物～人类／僧侣",
+    "printed_text": "飞行\\n每当穹境的卡莉雅攻击任一对手时，你可以将一张天使，恶魔或龙生物牌从你手上横置放进战场，且正向该对手进行攻击。",
+    "flavor_name": null,
+    "flavor_text": "在广袤无垠的虚无之中，卡莉雅发现自己并非孤立无援。",
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 664363
+  },
+  "other_faces": []
+};
+
+export const sylvanLibrary = {
+  "name": "Sylvan Library",
+  "oracle_id": "92eed395-62ca-4293-882b-8565c40daab5",
+  "scryfall_id": "sylvanLibrary-1",
+  "face_name": null,
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+  "zhs_oracle": {
+    "name": "森林图书馆",
+    "face_name": null,
+    "type_line": "结界",
+    "oracle_text": "在你的抓牌步骤开始时，你可以额外抓两张牌。若你如此作，则从你手上选择两张本回合所抓的牌。对每张这类牌而言，除非支付4点生命，否则便将该牌置于你的牌库顶。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "森林图书馆",
+    "face_name": null,
+    "type_line": "结界",
+    "printed_text": "在你的抓牌步骤开始时，你可以额外抓两张牌。若你如此作，则从你手上选择两张本回合所抓的牌。对每张这类牌而言，除非支付4点生命，否则便将该牌置于你的牌库顶。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 600880
+  },
+  "other_faces": []
+};
+
+export const barrowgoyf = {
+  "name": "Barrowgoyf",
+  "oracle_id": "74c0164c-130f-4572-9066-626c77f6e2ff",
+  "scryfall_id": "barrowgoyf-1",
+  "face_name": null,
+  "type_line": "Creature — Lhurgoyf",
+  "oracle_text": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.",
+  "zhs_oracle": {
+    "name": "墓冢耶夫",
+    "face_name": null,
+    "type_line": "生物～拉高耶夫",
+    "oracle_text": "死触，系命\n墓冢耶夫的力量等同于所有坟墓场中牌的牌张类别数量，其防御力等同于该数量加1。\n每当此生物对任一牌手造成战斗伤害时，你可以磨等量的牌。若你如此作，则你可以将其中一张生物牌置于你手上。",
+    "former_names": [
+      "大黑鳖"
+    ],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": null,
+  "other_faces": []
+};

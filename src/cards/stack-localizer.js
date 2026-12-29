@@ -6,8 +6,10 @@ import {
 } from '../util.js';
 import {
   splitAbilitySymbols,
+  translateAbilitySegments,
   translateAbilityText,
   translatePromptCardName,
+  translatePromptTemplate,
   translatePromptText,
 } from './ability-text.js';
 import { directNameTextNode, extractImageName } from './extract.js';
@@ -24,6 +26,10 @@ import {
   QUESTION_SURFACE_NAME_SELECTOR,
   QUESTION_SURFACE_SELECTOR,
   QUESTION_SURFACE_TITLE_SELECTOR,
+  PROMPT_SHELL_BODY_SELECTOR,
+  PROMPT_SHELL_SELECTOR,
+  QUESTION_SOURCE_SELECTOR,
+  PROMPT_SHELL_TITLE_SELECTOR,
   QUESTION_TITLE_SELECTOR,
   STACK_ABILITY_BODY_SELECTOR,
   STACK_INLINE_SELECTOR,
@@ -129,12 +135,20 @@ function collectPromptBody(body) {
         valid = false;
         continue;
       }
-      if (child.matches(`${QUESTION_SURFACE_NAME_SELECTOR}, .gl-card-name`)) {
-        visit(child, child);
-        continue;
-      }
-      if (PROMPT_INLINE_TAGS.has(child.tagName)) {
-        visit(child, nameElement);
+      const isName = child.matches(`${QUESTION_SURFACE_NAME_SELECTOR}, .gl-card-name`);
+      if (isName || PROMPT_INLINE_TAGS.has(child.tagName)) {
+        if (!child.hasChildNodes()) {
+          const slot = child.ownerDocument.createTextNode('');
+          child.appendChild(slot);
+          entries.push({
+            kind: isName ? 'name' : nameElement ? 'name' : 'text',
+            node: slot,
+            original: '',
+            nameElement: isName ? child : nameElement,
+          });
+          continue;
+        }
+        visit(child, isName ? child : nameElement);
         continue;
       }
       valid = false;
@@ -143,6 +157,52 @@ function collectPromptBody(body) {
   visit(body, null);
   if (!valid || entries.length === 0) return null;
   return { entries, text: entriesText(entries, true) };
+}
+
+function splitPromptEntries(entries) {
+  const groups = [];
+  const gaps = [[]];
+  for (const entry of entries) {
+    if (entry.kind !== 'name') {
+      gaps[gaps.length - 1].push(entry);
+      continue;
+    }
+    let group = groups[groups.length - 1];
+    if (!group || group.element !== entry.nameElement) {
+      group = { element: entry.nameElement, entries: [] };
+      groups.push(group);
+      gaps.push([]);
+    }
+    group.entries.push(entry);
+  }
+  return { groups, gaps };
+}
+
+function splitPromptSegments(segments) {
+  const gaps = [''];
+  let nameCount = 0;
+  for (const segment of segments ?? []) {
+    if (segment.type === 'name') {
+      nameCount += 1;
+      gaps.push('');
+    } else {
+      gaps[gaps.length - 1] += segment.text ?? '';
+    }
+  }
+  return { gaps, nameCount };
+}
+
+function planPromptSegments(entries, segments) {
+  const { groups, gaps } = splitPromptEntries(entries);
+  const split = splitPromptSegments(segments);
+  if (split.nameCount !== groups.length || split.gaps.length !== gaps.length) return null;
+  const updates = [];
+  for (let index = 0; index < gaps.length; index += 1) {
+    const plan = planBodyUpdate(gaps[index], split.gaps[index]);
+    if (!plan) return null;
+    updates.push(...plan);
+  }
+  return updates;
 }
 
 function collectBody(body) {
@@ -242,6 +302,22 @@ function planBodyUpdate(entries, translated) {
     }
   }
   return plan;
+}
+
+function promptSegmentsText(segments, name) {
+  return segments.map((segment) => (
+    segment.type === 'name' ? name : segment.text ?? ''
+  )).join('');
+}
+
+function prefixNameSegments(count, rule) {
+  const segments = [];
+  for (let index = 0; index < count; index += 1) {
+    if (index > 0) segments.push({ type: 'text', text: '、' });
+    segments.push({ type: 'name' });
+  }
+  segments.push({ type: 'text', text: `：${rule}` });
+  return segments;
 }
 
 function cleanTargetText(value) {
@@ -390,6 +466,7 @@ export class StackLocalizer {
       for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
       return;
     }
+    for (const state of binding.sourceStates?.values() ?? []) this.#restoreSourceState(state);
     this.#restoreBodyEntries(binding, (entry) => entry.kind !== 'name');
     if (
       binding.titleOriginal !== null
@@ -422,6 +499,7 @@ export class StackLocalizer {
     const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
     const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
     const questionSurface = root.matches(QUESTION_SURFACE_SELECTOR);
+    const promptShell = root.matches(PROMPT_SHELL_SELECTOR);
     const abilityMenu = root.matches(ABILITY_MENU_SELECTOR);
     const abilityTooltip = root.matches(ABILITY_TOOLTIP_SELECTOR);
     let binding = this.bindings.get(root);
@@ -431,6 +509,7 @@ export class StackLocalizer {
         spellDescription,
         questionPanel,
         questionSurface,
+        promptShell,
         abilityMenu,
         abilityTooltip,
       };
@@ -447,6 +526,7 @@ export class StackLocalizer {
     if (spellDescription) this.#syncSpellName(binding, root);
     else this.#syncName(binding, root);
     this.#syncBody(binding, root);
+    this.#syncSources(binding, root);
     this.#ensureValue(binding);
   }
 
@@ -626,6 +706,77 @@ export class StackLocalizer {
     this.#rescanAbilityTooltips();
   }
 
+  #syncSources(binding, root) {
+    if (!binding.questionSurface && !binding.promptShell) return;
+    const states = binding.sourceStates ?? new Map();
+    binding.sourceStates = states;
+    const seen = new Set();
+    for (const element of root.querySelectorAll(QUESTION_SOURCE_SELECTOR)) {
+      if (seen.has(element)) continue;
+      seen.add(element);
+      let state = states.get(element);
+      if (!state) {
+        const collected = collectPromptBody(element);
+        if (!collected) continue;
+        state = {
+          body: element,
+          entries: collected.entries,
+          originalText: collected.text,
+          applied: null,
+        };
+        states.set(element, state);
+        continue;
+      }
+      if (!entriesIntact(state.entries, state.applied)) {
+        this.#restoreSourceState(state);
+        const refreshed = collectPromptBody(element);
+        if (!refreshed) continue;
+        state.entries = refreshed.entries;
+        state.originalText = refreshed.text;
+      }
+    }
+    for (const element of states.keys()) {
+      if (!element.isConnected || !seen.has(element)) states.delete(element);
+    }
+  }
+
+  #restoreSourceState(state) {
+    if (!state?.applied) return;
+    for (const entry of state.entries ?? []) {
+      if (entry.kind === 'symbol') continue;
+      const applied = state.applied.get(entry.node);
+      if (applied !== undefined && entry.node.nodeValue === applied) {
+        entry.node.nodeValue = entry.original;
+      }
+    }
+    state.applied = null;
+  }
+
+  #applySources(binding, value) {
+    if (!binding.sourceStates) return;
+    if (!this.translateText || value?.status !== 'ok') {
+      for (const state of binding.sourceStates.values()) this.#restoreSourceState(state);
+      return;
+    }
+    const sourceName = binding.nameOriginalName ?? '';
+    for (const state of binding.sourceStates.values()) {
+      if (!state.body.isConnected) continue;
+      if (!entriesIntact(state.entries, state.applied)) continue;
+      const original = entriesText(state.entries, true) || state.originalText;
+      const translated = translatePromptText(value, original, { sourceName })
+        ?? translateAbilityText(value, original, { sourceName });
+      const plan = translated ? planBodyUpdate(state.entries, translated) : null;
+      if (!plan) {
+        this.#restoreSourceState(state);
+        continue;
+      }
+      for (const { node, value: next } of plan) {
+        if (node.nodeValue !== next) node.nodeValue = next;
+      }
+      state.applied = new Map(plan.map(({ node, value: next }) => [node, next]));
+    }
+  }
+
   #syncSpellName(binding, root) {
     const tile = root.closest('[data-stack-item-id]') ?? root;
     const image = tile.querySelector(CARD_IMAGE_SELECTOR);
@@ -645,7 +796,9 @@ export class StackLocalizer {
       ? root.querySelector(QUESTION_TITLE_SELECTOR)
       : binding.questionSurface
         ? promptNameElement(root)
-        : abilityNameElement(root);
+        : binding.promptShell
+          ? root.querySelector(PROMPT_SHELL_TITLE_SELECTOR)
+          : abilityNameElement(root);
     const nameNode = nameElement ? directNameTextNode(nameElement) : null;
     if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
       binding.nameElement = nameElement;
@@ -670,9 +823,11 @@ export class StackLocalizer {
       ? root.querySelector(QUESTION_BODY_SELECTOR)
       : binding.questionSurface
         ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR)
-        : binding.spellDescription
-          ? root
-          : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+        : binding.promptShell
+          ? root.querySelector(PROMPT_SHELL_BODY_SELECTOR)
+          : binding.spellDescription
+            ? root
+            : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
     const collected = body
       ? (binding.questionSurface ? collectPromptBody(body) : collectBody(body))
       : null;
@@ -755,6 +910,7 @@ export class StackLocalizer {
     }
     this.#applyName(binding, value);
     this.#applyBody(binding, value);
+    this.#applySources(binding, value);
   }
 
   #applyName(binding, value) {
@@ -784,17 +940,25 @@ export class StackLocalizer {
 
     const targets = this.#targetNamesFor(binding);
     const sourceName = binding.nameOriginalName ?? '';
-    const translated = value?.status === 'ok'
-      ? (
-          (binding.questionPanel || binding.questionSurface
-            ? translatePromptText(value, binding.bodyOriginalText, { sourceName })
-            : null)
-          ?? translateAbilityText(value, binding.bodyOriginalText, {
-            sourceName,
-            targets,
-          })
-        )
-      : null;
+    let translated = null;
+    if (value?.status === 'ok') {
+      if (binding.questionPanel || binding.questionSurface || binding.promptShell) {
+        translated = translatePromptText(value, binding.bodyOriginalText, { sourceName });
+        if (!translated) {
+          const segments = translatePromptTemplate(value, binding.bodyOriginalText, { sourceName });
+          if (segments) {
+            const zhName = translatePromptCardName(value, sourceName) ?? translatedLabel(value) ?? '';
+            translated = promptSegmentsText(segments, zhName);
+          }
+        }
+      }
+      if (!translated) {
+        translated = translateAbilityText(value, binding.bodyOriginalText, {
+          sourceName,
+          targets,
+        });
+      }
+    }
     if (!translated) {
       this.#restoreBody(binding);
       return;
@@ -826,71 +990,69 @@ export class StackLocalizer {
    */
   #applyQuestionSurfaceBody(binding, value) {
     const entries = binding.bodyEntries;
+    const { groups } = splitPromptEntries(entries);
     const sourceName = binding.nameOriginalName ?? '';
-    const nameEntries = entries.filter((entry) => entry.kind === 'name');
-    const lastNamedIndex = entries.reduce(
-      (last, entry, index) => (entry.kind === 'name' ? index : last),
-      -1,
-    );
-    const suffixEntries = entries
-      .slice(lastNamedIndex + 1)
-      .filter((entry) => entry.kind !== 'name');
     const ok = value?.status === 'ok';
     const zhName = ok
       ? (translatePromptCardName(value, sourceName) ?? translatedLabel(value))
       : null;
+    const nameLinks = groups.map((group) => (
+      group.entries.map((entry) => entry.original ?? '').join('').trim()
+    ));
 
-    if (this.translateNames && zhName) {
-      const groups = new Map();
-      for (const entry of nameEntries) {
-        const group = groups.get(entry.nameElement) ?? [];
-        group.push(entry);
-        groups.set(entry.nameElement, group);
+    let textPlan = null;
+    if (this.translateText && ok) {
+      const fullOriginal = entriesText(entries, true);
+      const promptTranslated = translatePromptText(value, fullOriginal, { sourceName });
+      if (promptTranslated && groups.length === 1 && zhName && promptTranslated.startsWith(zhName)) {
+        textPlan = planPromptSegments(entries, [
+          { type: 'name' },
+          { type: 'text', text: promptTranslated.slice(zhName.length) },
+        ]);
       }
-      for (const group of groups.values()) {
-        const original = group.map((entry) => entry.original ?? '').join('');
-        if (
-          sourceName
-          && original.replace(/\s+/g, ' ').trim().toLowerCase()
-            !== sourceName.replace(/\s+/g, ' ').trim().toLowerCase()
-        ) {
-          continue;
-        }
-        for (let index = 0; index < group.length; index += 1) {
-          const entry = group[index];
-          const next = index === 0
-            ? replacePreservingWhitespace(entry.original ?? '', zhName)
-            : '';
-          if (entry.node.nodeValue !== next) entry.node.nodeValue = next;
+      if (!textPlan) {
+        const promptSegments = translatePromptTemplate(value, fullOriginal, { sourceName });
+        if (promptSegments) textPlan = planPromptSegments(entries, promptSegments);
+      }
+      if (!textPlan) {
+        const segments = translateAbilitySegments(value, fullOriginal, {
+          sourceName,
+          nameLinks,
+        });
+        if (segments) textPlan = planPromptSegments(entries, segments);
+      }
+      if (!textPlan) {
+        const rule = translateAbilityText(value, fullOriginal, { sourceName });
+        if (rule) {
+          textPlan = planPromptSegments(entries, prefixNameSegments(groups.length, rule));
         }
       }
-    } else {
-      this.#restoreBodyEntries(binding, (entry) => entry.kind === 'name');
     }
 
-    if (this.translateText && suffixEntries.length > 0) {
-      const fullOriginal = entriesText(entries, true);
-      const fullTranslated = ok
-        ? translatePromptText(value, fullOriginal, { sourceName })
-        : null;
-      let suffixTranslated = fullTranslated;
-      if (suffixTranslated && zhName && suffixTranslated.startsWith(zhName)) {
-        // Keep the separator with the rules sentence. The card name itself is
-        // in its own button, so dropping only the name preserves "名称：规则".
-        suffixTranslated = suffixTranslated.slice(zhName.length);
+    for (const group of groups) {
+      const original = group.entries.map((entry) => entry.original ?? '').join('');
+      const label = this.translateNames && zhName ? zhName : original;
+      for (let index = 0; index < group.entries.length; index += 1) {
+        const entry = group.entries[index];
+        const next = index === 0
+          ? (this.translateNames && zhName
+            ? replacePreservingWhitespace(entry.original ?? '', label)
+            : entry.original ?? '')
+          : (this.translateNames && zhName ? '' : entry.original ?? '');
+        if (entry.node.nodeValue !== next) entry.node.nodeValue = next;
       }
-      const plan = suffixTranslated
-        ? planBodyUpdate(suffixEntries, suffixTranslated)
-        : null;
-      if (plan) {
-        for (const { node, value: next } of plan) {
-          if (node.nodeValue !== next) node.nodeValue = next;
-        }
-      } else {
-        this.#restoreBodyEntries(binding, (entry) => entry.kind !== 'name');
+    }
+
+    if (textPlan) {
+      for (const { node, value: next } of textPlan) {
+        if (node.nodeValue !== next) node.nodeValue = next;
       }
     } else {
-      this.#restoreBodyEntries(binding, (entry) => entry.kind !== 'name');
+      for (const entry of entries) {
+        if (entry.kind !== 'text') continue;
+        const original = entry.original ?? '';
+        if (entry.node.nodeValue !== original) entry.node.nodeValue = original;
+      }
     }
 
     const applied = new Map();
@@ -910,7 +1072,7 @@ export class StackLocalizer {
       if (clean) names.push(clean);
     };
 
-    if (binding.questionPanel || binding.questionSurface) return [];
+    if (binding.questionPanel || binding.questionSurface || binding.promptShell) return [];
 
     if (binding.spellDescription) {
       const tile = binding.root.closest('[data-stack-item-id]') ?? binding.root;
