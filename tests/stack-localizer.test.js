@@ -9,6 +9,7 @@ import {
 import {
   academyRector,
   barrowgoyf,
+  braidsArisenNightmare,
   coastalPiracy,
   kaaliaOfTheVast,
   lightningBolt,
@@ -20,6 +21,7 @@ import {
   slimefootAndSquee,
   solemnSimulacrum,
   sylvanLibrary,
+  tymnaTheWeaver,
 } from './fixtures.js';
 import {
   createCatalog,
@@ -599,6 +601,45 @@ test('a generated yes/no question and its italic Oracle source line are both tra
   assert.equal(
     source.textContent,
     "Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.",
+  );
+  localizer.stop();
+});
+
+test('runtime pay-life questions are localized with their actual amount', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Tymna the Weaver</button></div>
+        <p class="pk-question">Pay 0 life?</p>
+        <div class="pk-frame-foot"><button>Yes</button><button>No</button></div>
+      </div>
+    `,
+    values: { [tymnaTheWeaver.name.toLowerCase()]: okValue(tymnaTheWeaver) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(document.querySelector('.pk-title').textContent, '织命使堤谟娜');
+  assert.equal(document.querySelector('.pk-question').textContent, '支付 0 点生命？');
+  localizer.stop();
+});
+
+test('a sacrifice question and its wording-variant Oracle source both translate', async () => {
+  const { document, localizer } = boot({
+    body: `
+      <div data-zone="decision-surface" data-state="question">
+        <div class="pk-title"><button type="button">Braids, Arisen Nightmare</button></div>
+        <p class="pk-question">Do you want to sacrifice?</p>
+        <p class="pk-source">At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.</p>
+      </div>
+    `,
+    values: { [braidsArisenNightmare.name.toLowerCase()]: okValue(braidsArisenNightmare) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(document.querySelector('.pk-question').textContent, '要牺牲吗？');
+  assert.equal(
+    document.querySelector('.pk-source').textContent,
+    '在你的结束步骤开始时，你可以牺牲一个神器，生物，结界，地或鹏洛客。若你如此作，则每位对手各可以牺牲一个依其选择之与它具共通牌张类别的永久物。对每位未如此作的对手而言，该牌手失去2点生命且你抓一张牌。',
   );
   localizer.stop();
 });

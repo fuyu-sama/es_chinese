@@ -14,6 +14,7 @@ import {
 import {
   academyRector,
   barrowgoyf,
+  braidsArisenNightmare,
   coastalPiracy,
   fable,
   kaaliaOfTheVast,
@@ -25,6 +26,7 @@ import {
   slimefootAndSquee,
   solemnSimulacrum,
   sylvanLibrary,
+  tymnaTheWeaver,
 } from './fixtures.js';
 
 function okValue(item, requested = item.name) {
@@ -261,5 +263,26 @@ test('runtime draw-for-card questions become segmented prompts with one name slo
       sourceName: sylvanLibrary.name,
     }),
     [{ type: 'text', text: '你想抓一张牌吗？' }],
+  );
+  assert.deepEqual(
+    translatePromptTemplate(okValue(tymnaTheWeaver), 'Pay 0 life?', {
+      sourceName: tymnaTheWeaver.name,
+    }),
+    [{ type: 'text', text: '支付 0 点生命？' }],
+  );
+  assert.deepEqual(
+    translatePromptTemplate(okValue(braidsArisenNightmare), 'Do you want to sacrifice?', {
+      sourceName: braidsArisenNightmare.name,
+    }),
+    [{ type: 'text', text: '要牺牲吗？' }],
+  );
+});
+
+test('an Oracle wording difference by phrase of choice still matches the official line', () => {
+  const value = okValue(braidsArisenNightmare);
+  const forgeText = "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.";
+  assert.equal(
+    translateAbilityText(value, forgeText, { sourceName: braidsArisenNightmare.name }),
+    '在你的结束步骤开始时，你可以牺牲一个神器，生物，结界，地或鹏洛客。若你如此作，则每位对手各可以牺牲一个依其选择之与它具共通牌张类别的永久物。对每位未如此作的对手而言，该牌手失去2点生命且你抓一张牌。',
   );
 });

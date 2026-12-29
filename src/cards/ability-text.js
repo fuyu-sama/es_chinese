@@ -44,6 +44,7 @@ function normalizeEnglish(text, names, targets = []) {
 
   return value
     .replace(/\b(?:this|that)\s+(?:creature|permanent|card|land|artifact|enchantment|planeswalker|spell|object)\b/g, SELF)
+    .replace(/\bof their choice\b/g, '')
     .replace(/\bcardname\b/g, SELF)
     .replace(/\bit\b/g, SELF)
     .replace(/~/g, SELF)
@@ -531,6 +532,13 @@ export function translatePromptTemplate(value, prompt, {
   const drawQuestion = /^Do you want to draw (\d+) cards?\?$/i.exec(text);
   if (drawQuestion) {
     return [{ type: 'text', text: `你想抓 ${drawQuestion[1]} 张牌吗？` }];
+  }
+  const payLife = /^Pay (\d+) life\?$/i.exec(text);
+  if (payLife) {
+    return [{ type: 'text', text: `支付 ${payLife[1]} 点生命？` }];
+  }
+  if (/^Do you want to sacrifice\?$/i.test(text)) {
+    return [{ type: 'text', text: '要牺牲吗？' }];
   }
   return null;
 }

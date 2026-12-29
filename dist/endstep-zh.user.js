@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.15
+// @version      1.2.16
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -2705,7 +2705,7 @@ h3 {
       const pattern = new RegExp(`(?<![a-z0-9])${escapeRegExp(name)}(?![a-z0-9])`, "g");
       value = value.replace(pattern, SELF);
     }
-    return value.replace(/\b(?:this|that)\s+(?:creature|permanent|card|land|artifact|enchantment|planeswalker|spell|object)\b/g, SELF).replace(/\bcardname\b/g, SELF).replace(/\bit\b/g, SELF).replace(/~/g, SELF).replace(/\bany target\b/g, TARGET).replace(/\benters the battlefield\b/g, "enters").replace(/\bleaves the battlefield\b/g, "leaves").replace(/[.\s]+$/g, "").replace(/\s+/g, " ").trim();
+    return value.replace(/\b(?:this|that)\s+(?:creature|permanent|card|land|artifact|enchantment|planeswalker|spell|object)\b/g, SELF).replace(/\bof their choice\b/g, "").replace(/\bcardname\b/g, SELF).replace(/\bit\b/g, SELF).replace(/~/g, SELF).replace(/\bany target\b/g, TARGET).replace(/\benters the battlefield\b/g, "enters").replace(/\bleaves the battlefield\b/g, "leaves").replace(/[.\s]+$/g, "").replace(/\s+/g, " ").trim();
   }
   function splitAtColon(text) {
     const match = /[:：]/.exec(text);
@@ -3070,6 +3070,13 @@ h3 {
     const drawQuestion = /^Do you want to draw (\d+) cards?\?$/i.exec(text);
     if (drawQuestion) {
       return [{ type: "text", text: `你想抓 ${drawQuestion[1]} 张牌吗？` }];
+    }
+    const payLife = /^Pay (\d+) life\?$/i.exec(text);
+    if (payLife) {
+      return [{ type: "text", text: `支付 ${payLife[1]} 点生命？` }];
+    }
+    if (/^Do you want to sacrifice\?$/i.test(text)) {
+      return [{ type: "text", text: "要牺牲吗？" }];
     }
     return null;
   }
@@ -5376,6 +5383,10 @@ h3 {
     { en: "Shuffle", zh: "洗牌", where: GAME },
     { en: "SHUFFLE", zh: "洗牌", where: GAME },
     { en: "Scry", zh: "占卜", where: GAME },
+    { en: "Arrange cards for Scry", zh: "安排占卜牌序" },
+    { en: "Arrange cards for Surveil", zh: "安排探查牌序" },
+    { en: "Arrange Cards", zh: "安排牌张顺序" },
+    { en: "to the bottom", zh: "到牌库底" },
     { en: "SCRY", zh: "占卜", where: GAME },
     { en: "Surveil", zh: "探查", where: GAME },
     { en: "SURVEIL", zh: "探查", where: GAME },

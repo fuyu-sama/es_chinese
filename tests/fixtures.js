@@ -428,3 +428,43 @@ export const barrowgoyf = {
   "zhs_card": null,
   "other_faces": []
 };
+
+export const tymnaTheWeaver = {
+  name: 'Tymna the Weaver',
+  oracle_id: 'oracle-tymphna-the-weaver',
+  scryfall_id: 'tymphna-the-weaver-1',
+  face_name: null,
+  type_line: 'Legendary Creature — Human Cleric',
+  oracle_text: "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+  zhs_oracle: {
+    name: '织命使堤谟娜',
+    face_name: null,
+    type_line: '传奇生物～人类／僧侣',
+    oracle_text: "系命\n在你的每个战斗后的行动阶段开始时，你可以支付X点生命，X为本回合中受过战斗伤害的对手数量。若你如此作，则抓X张牌。\n拍档（你可将两个具有拍档异能的生物共同用作指挥官。）",
+  },
+  zhs_card: null,
+  other_faces: [],
+};
+
+export const braidsArisenNightmare = {
+  "name": "Braids, Arisen Nightmare",
+  "oracle_id": "e0445c80-fa53-4c3e-881e-940e9fce7f57",
+  "scryfall_id": "braids-arisen-nightmare-1",
+  "face_name": null,
+  "type_line": "Legendary Creature — Nightmare",
+  "oracle_text": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
+  "zhs_oracle": {
+    "name": "觉醒梦魇布蕾德",
+    "face_name": null,
+    "type_line": "传奇生物～梦魇",
+    "oracle_text": "在你的结束步骤开始时，你可以牺牲一个神器，生物，结界，地或鹏洛客。若你如此作，则每位对手各可以牺牲一个依其选择之与它具共通牌张类别的永久物。对每位未如此作的对手而言，该牌手失去2点生命且你抓一张牌。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": null,
+  "other_faces": []
+};

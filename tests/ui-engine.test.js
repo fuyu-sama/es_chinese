@@ -672,3 +672,19 @@ test('the decision sidebar \"answering elsewhere\" state is localized', () => {
   assert.equal(doc.querySelector('#answering-away').textContent, '墓冢耶夫 · 请在上方面板回答');
   assert.equal(doc.querySelector('#answering-window').textContent, '墓冢耶夫 · 请在上方窗口中回答');
 });
+
+test('the scry trigger resolution panel is localized', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <h2 id="scry-title">Arrange cards for Scry</h2>
+      <p id="scry-help">Click a card to send it <span>to the bottom</span></p>
+      <span id="surveil-title">Arrange cards for Surveil</span>
+      <span id="arrange-title">Arrange Cards</span>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#scry-title').textContent, '安排占卜牌序');
+  assert.equal(doc.querySelector('#scry-help').textContent, '点击一张牌将其发送 到牌库底');
+  assert.equal(doc.querySelector('#surveil-title').textContent, '安排探查牌序');
+  assert.equal(doc.querySelector('#arrange-title').textContent, '安排牌张顺序');
+});
