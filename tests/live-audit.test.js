@@ -83,7 +83,7 @@ test('tournament cards, filters and the event form are localized', () => {
   assert.equal(doc.querySelector('#gate').textContent, '已完成 0/5 场摩登计分对局');
   assert.equal(doc.querySelector('#round').textContent, '第 4 轮，共 4 轮');
   assert.equal(doc.querySelector('#swiss').textContent, '6 轮瑞士轮');
-  assert.equal(doc.querySelector('#bo').textContent, '三局两胜 · 4 轮瑞士轮，取前 4 名');
+  assert.equal(doc.querySelector('#bo').textContent, 'BO3 · 4 轮瑞士轮，取前 4 名');
   assert.equal(doc.querySelector('#elim').textContent, '单败淘汰');
   assert.equal(doc.querySelector('#winner').textContent, '冠军');
   assert.equal(doc.querySelector('.tn-list').textContent.includes('你的成绩'), true);
@@ -92,9 +92,49 @@ test('tournament cards, filters and the event form are localized', () => {
   assert.equal(doc.querySelector('.tn-fm').textContent.includes('每位牌手的计时'), true);
   assert.equal(doc.querySelector('#clock-hint').textContent, '5 至 1440 分钟，留空则关闭');
   assert.equal(doc.querySelector('#timezone').textContent, '时间以你的时区（Asia/Shanghai）为准，其他玩家会看到自己时区的当地时间。');
-  assert.equal(doc.querySelector('.tn-fm').textContent.includes('三局两胜，两局之间可替换备牌'), true);
+  assert.equal(doc.querySelector('.tn-fm').textContent.includes('BO3，两局之间可替换备牌'), true);
   assert.equal(doc.querySelector('.tn-fm').textContent.includes('最少计分对局数'), true);
-  assert.equal(doc.querySelector('#best').textContent, '五局三胜');
+  assert.equal(doc.querySelector('#best').textContent, 'BO5');
+});
+
+test('format descriptions and match-length labels are localized', () => {
+  const { dom } = boot(`
+    <div id="formats">
+      <p>Bring a deck. Banlist applies.</p>
+      <p>100-card singleton, 40 life.</p>
+      <p>Open packs, pick cards, pass left.</p>
+      <p>Open six packs, build a 40-card deck.</p>
+      <p>100-card singleton, 20 life, ten points.</p>
+      <p>Competitive 1v1 Commander, 20 life.</p>
+      <p>No deck, random creatures each turn.</p>
+      <p>Two duelists, one shared library.</p>
+      <p>Any cards, no deck rules.</p>
+    </div>
+    <div class="es-tbl"><span id="bo1">Bo1</span><span id="bo3">Bo3</span></div>
+    <form class="tn-fm">
+      <p id="one-game">One game</p>
+      <p id="best-three">Best of three</p>
+    </form>
+  `);
+  const doc = dom.window.document;
+  const formats = doc.querySelector('#formats').textContent;
+  for (const expected of [
+    '携带一套套牌，遵循禁牌表。',
+    '100 张牌每种限一张，40 点生命。',
+    '打开补充包，选牌，然后向左传牌。',
+    '打开六个补充包，构筑一套 40 张牌的套牌。',
+    '100 张牌每种限一张，20 点生命，10 分。',
+    '竞技 1v1 指挥官，20 点生命。',
+    '无需套牌，每回合随机生成生物。',
+    '两名牌手共用一副牌库。',
+    '任意卡牌，不限组牌规则。',
+  ]) {
+    assert.equal(formats.includes(expected), true, expected);
+  }
+  assert.equal(doc.querySelector('#bo1').textContent, 'BO1');
+  assert.equal(doc.querySelector('#bo3').textContent, 'BO3');
+  assert.equal(doc.querySelector('#one-game').textContent, 'BO1');
+  assert.equal(doc.querySelector('#best-three').textContent, 'BO3');
 });
 
 test('deck picker, seats and card counts in a table lobby are localized', () => {

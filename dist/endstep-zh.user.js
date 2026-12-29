@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.9
+// @version      1.2.10
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -3945,6 +3945,12 @@ h3 {
     { en: "Open packs, pick, pass.", zh: "打开补充包，选牌、传牌。" },
     { en: "Build from six packs.", zh: "用六个补充包组牌。" },
     { en: "No deck, random creatures.", zh: "无需套牌，随机生物。" },
+    { en: "Bring a deck. Banlist applies.", zh: "携带一套套牌，遵循禁牌表。" },
+    { en: "Open packs, pick cards, pass left.", zh: "打开补充包，选牌，然后向左传牌。" },
+    { en: "Open six packs, build a 40-card deck.", zh: "打开六个补充包，构筑一套 40 张牌的套牌。" },
+    { en: "100-card singleton, 20 life, ten points.", zh: "100 张牌每种限一张，20 点生命，10 分。" },
+    { en: "Competitive 1v1 Commander, 20 life.", zh: "竞技 1v1 指挥官，20 点生命。" },
+    { en: "No deck, random creatures each turn.", zh: "无需套牌，每回合随机生成生物。" },
     { en: "Two duelists, one shared library.", zh: "两名牌手共用一副牌库。" },
     { en: "Any cards, no deck rules.", zh: "任意卡牌，不限组牌规则。" },
     { en: "Have an invite code?", zh: "有邀请码吗？" },
@@ -3988,8 +3994,8 @@ h3 {
     { en: "Game", zh: "游戏" },
     { en: "Constructed", zh: "构筑" },
     { en: "Match", zh: "对局" },
-    { en: "Bo1", zh: "一局定胜负" },
-    { en: "Bo3", zh: "三局两胜" },
+    { en: "Bo1", zh: "BO1" },
+    { en: "Bo3", zh: "BO3" },
     { en: "Spectators", zh: "旁观者" },
     { en: "Rewind", zh: "倒回" },
     { en: "Cheats", zh: "测试功能" },
@@ -4059,7 +4065,7 @@ h3 {
     { en: "How ranking works", zh: "排名机制" },
     { en: "Ranked ladders", zh: "排位天梯" },
     { en: "Not rated yet", zh: "尚无评分" },
-    { en: "Best of 3", zh: "三局两胜" },
+    { en: "Best of 3", zh: "BO3" },
     { en: "Canadian Highlander", zh: "加拿大高地人" },
     { en: "Duel Commander", zh: "法禁" },
     { en: "Pauper Commander (PDH)", zh: "纯铁指挥官（PDH）" },
@@ -5158,7 +5164,7 @@ h3 {
     { en: "Sign-ups open", zh: "开放报名", where: ".tn-fm" },
     { en: "Empty: you open them yourself", zh: "留空：由你手动开放报名", where: ".tn-fm" },
     { en: "Later", zh: "稍后", where: ".tn-fm" },
-    { en: "Best of three, sideboarding between games", zh: "三局两胜，两局之间可替换备牌", where: ".tn-fm" },
+    { en: "Best of three, sideboarding between games", zh: "BO3，两局之间可替换备牌", where: ".tn-fm" },
     { en: "Clock, each player", zh: "每位牌手的计时", where: ".tn-fm" },
     { en: "A match can run as long as it takes", zh: "一场对局可以不限时长", where: ".tn-fm" },
     { en: "No clock", zh: "不计时", where: ".tn-fm" },
@@ -5229,8 +5235,8 @@ h3 {
     { en: "Create tournament", zh: "创建赛事" },
     { en: "Name", zh: "名称", where: ".tn-fm" },
     { en: "Format", zh: "赛制", where: ".tn-fm" },
-    { en: "One game", zh: "一局定胜负", where: ".tn-fm" },
-    { en: "Best of three", zh: "三局两胜", where: ".tn-fm" },
+    { en: "One game", zh: "BO1", where: ".tn-fm" },
+    { en: "Best of three", zh: "BO3", where: ".tn-fm" },
     { en: "Yes", zh: "是", where: ".tn-fm" },
     { en: "No", zh: "否", where: ".tn-fm" },
     { en: "players", zh: "名玩家", where: ".tn-fm" },
@@ -6861,11 +6867,11 @@ h3 {
     },
     {
       re: /^Bo(\d) · (\d+) Swiss rounds(?:, top (\d+))?$/,
-      zh: (match) => `${match[1] === "1" ? "一局定胜负" : match[1] === "3" ? "三局两胜" : `Bo${match[1]}`} · ${match[2]} 轮瑞士轮${match[3] ? `，取前 ${match[3]} 名` : ""}`
+      zh: (match) => `BO${match[1]} · ${match[2]} 轮瑞士轮${match[3] ? `，取前 ${match[3]} 名` : ""}`
     },
     {
       re: /^Bo(\d) · Swiss rounds by turnout(?:, top (\d+))?$/,
-      zh: (match) => `${match[1] === "1" ? "一局定胜负" : match[1] === "3" ? "三局两胜" : `Bo${match[1]}`} · 按人数决定瑞士轮轮数${match[2] ? `，取前 ${match[2]} 名` : ""}`
+      zh: (match) => `BO${match[1]} · 按人数决定瑞士轮轮数${match[2] ? `，取前 ${match[2]} 名` : ""}`
     },
     {
       re: /^(\d+) rated (.+) matches of (\d+)$/,
@@ -7026,8 +7032,7 @@ h3 {
     {
       re: /^Best of (\d+)$/,
       zh: (match) => {
-        const maps = { 1: "一局定胜负", 3: "三局两胜", 5: "五局三胜" };
-        return maps[match[1]] ?? `${match[1]} 局制`;
+        return `BO${match[1]}`;
       }
     },
     {
