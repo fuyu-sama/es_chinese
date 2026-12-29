@@ -89,6 +89,9 @@ export const UI_SKIP_SELECTORS = [
   '[class*="chat-panel"]',
   '[class*="chat-body"]',
   '[class*="chat-log"]',
+  // The horizontal phase-selection strip keeps endstep's original phase
+  // abbreviations and current-phase label, including its accessible text.
+  '.wr-mstrip',
   '[data-testid="card-text-fallback"]',
   '.es-pname',
   '.es-play-rowbtn',

@@ -542,3 +542,35 @@ test('stack ability kind labels are localized without touching ability names', (
   assert.equal(doc.querySelector('#preview-name').textContent, 'Search');
   assert.equal(doc.querySelector('[data-testid="ability-body"]').textContent, 'Search');
 });
+
+test('the horizontal phase-selection strip keeps its original text and attributes', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div class="wr-mstrip" role="group" aria-label="Phase steps and stops">
+        <span id="phase-turn">Opp<span> · T7</span></span>
+        <span id="phase-name">Draw</span>
+        <span id="phase-abbr" aria-label="1st" title="1st">1st</span>
+        <span id="phase-end" aria-label="End" title="End">End</span>
+        <span id="phase-first">First</span>
+        <span id="phase-hidden" aria-label="First" title="First">Draw</span>
+      </div>
+      <p id="outside-draw">Draw</p>
+      <span id="outside-first" aria-label="First" title="First">First</span>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('.wr-mstrip').getAttribute('aria-label'), 'Phase steps and stops');
+  assert.equal(doc.querySelector('#phase-turn').textContent, 'Opp · T7');
+  assert.equal(doc.querySelector('#phase-name').textContent, 'Draw');
+  assert.equal(doc.querySelector('#phase-abbr').textContent, '1st');
+  assert.equal(doc.querySelector('#phase-abbr').getAttribute('aria-label'), '1st');
+  assert.equal(doc.querySelector('#phase-abbr').getAttribute('title'), '1st');
+  assert.equal(doc.querySelector('#phase-end').textContent, 'End');
+  assert.equal(doc.querySelector('#phase-end').getAttribute('aria-label'), 'End');
+  assert.equal(doc.querySelector('#phase-first').textContent, 'First');
+  assert.equal(doc.querySelector('#phase-hidden').textContent, 'Draw');
+  assert.equal(doc.querySelector('#phase-hidden').getAttribute('title'), 'First');
+  assert.equal(doc.querySelector('#outside-draw').textContent, '抓牌');
+  assert.equal(doc.querySelector('#outside-first').textContent, '最前');
+  assert.equal(doc.querySelector('#outside-first').getAttribute('title'), '最前');
+});

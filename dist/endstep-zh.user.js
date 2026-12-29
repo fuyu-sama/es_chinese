@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.11
+// @version      1.2.12
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1219,6 +1219,9 @@
     '[class*="chat-panel"]',
     '[class*="chat-body"]',
     '[class*="chat-log"]',
+    // The horizontal phase-selection strip keeps endstep's original phase
+    // abbreviations and current-phase label, including its accessible text.
+    ".wr-mstrip",
     '[data-testid="card-text-fallback"]',
     ".es-pname",
     ".es-play-rowbtn"
