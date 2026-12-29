@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.13
+// @version      1.2.14
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1196,12 +1196,16 @@
   var QUESTION_SURFACE_TITLE_SELECTOR = ".pk-title";
   var QUESTION_SURFACE_BODY_SELECTOR = ".pk-question";
   var QUESTION_SURFACE_NAME_SELECTOR = ".wr-surface-card-name";
+  var ABILITY_MENU_SELECTOR = '[role="menu"][aria-label^="Abilities for "]';
+  var ABILITY_MENU_ROW_SELECTOR = ".at-card-row";
+  var ABILITY_MENU_DESCRIPTION_SELECTOR = ".at-card-clamp";
+  var ABILITY_TOOLTIP_SELECTOR = '[role="tooltip"]';
   var CARD_NAME_SKIP_SELECTOR = [
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > button`,
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`
   ].join(", ");
-  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}`;
+  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
   var CARD_SEARCH_INPUT_SELECTOR = ".es-cn-input, #commander-search-input";
   var CARD_SEARCH_SELECTORS = {
     combo: ".es-cn",
@@ -2937,6 +2941,38 @@ h3 {
     }
     return title;
   }
+  function abilityMenuSourceName(root) {
+    const label = String(root.getAttribute("aria-label") ?? "").trim();
+    const match = /^Abilities for\s+(.+)$/i.exec(label);
+    return match ? match[1].trim() : "";
+  }
+  function abilityLineKey(value) {
+    return String(value ?? "").replace(/[\u2013\u2014\u2212]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function collectTooltipText(body) {
+    const entries = [];
+    const visit = (parent) => {
+      for (const child of parent.childNodes) {
+        if (child.nodeType === 3) {
+          entries.push({ kind: "text", node: child, original: child.nodeValue ?? "" });
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        if (child.tagName === "SVG" || child.tagName === "SCRIPT" || child.tagName === "STYLE" || child.getAttribute("aria-hidden") === "true") continue;
+        if (child.tagName === "IMG") {
+          entries.push({ kind: "symbol", node: child, token: imageToken(child) });
+          continue;
+        }
+        visit(child);
+      }
+    };
+    visit(body);
+    if (entries.length === 0) return null;
+    if (!entries.some((entry) => entry.kind !== "text" || (entry.node.nodeValue ?? "").trim() !== "")) {
+      return null;
+    }
+    return { entries, text: entriesText(entries, true) };
+  }
   function imageToken(image) {
     return image.getAttribute("alt") || image.getAttribute("title") || "";
   }
@@ -3194,6 +3230,10 @@ h3 {
       this.#restoreBodyNames(binding);
     }
     #restoreBodyText(binding) {
+      if (binding.abilityMenu) {
+        for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+        return;
+      }
       this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
       if (binding.titleOriginal !== null && binding.body && binding.body.getAttribute("title") === binding.titleApplied) {
         binding.body.setAttribute("title", binding.titleOriginal);
@@ -3219,15 +3259,197 @@ h3 {
       const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
       const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
       const questionSurface = root.matches(QUESTION_SURFACE_SELECTOR);
+      const abilityMenu = root.matches(ABILITY_MENU_SELECTOR);
+      const abilityTooltip = root.matches(ABILITY_TOOLTIP_SELECTOR);
       let binding = this.bindings.get(root);
       if (!binding) {
-        binding = { root, spellDescription, questionPanel, questionSurface };
+        binding = {
+          root,
+          spellDescription,
+          questionPanel,
+          questionSurface,
+          abilityMenu,
+          abilityTooltip
+        };
         this.bindings.set(root, binding);
+      }
+      if (abilityTooltip) {
+        this.#processAbilityTooltip(binding, root);
+        return;
+      }
+      if (abilityMenu) {
+        this.#processAbilityMenu(binding, root);
+        return;
       }
       if (spellDescription) this.#syncSpellName(binding, root);
       else this.#syncName(binding, root);
       this.#syncBody(binding, root);
       this.#ensureValue(binding);
+    }
+    #processAbilityMenu(binding, root) {
+      const sourceName = abilityMenuSourceName(root);
+      if (binding.nameOriginalName !== sourceName) {
+        for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+        binding.nameOriginalName = sourceName;
+        binding.key = sourceName ? normalizeName(sourceName) : null;
+        binding.rows = /* @__PURE__ */ new Map();
+      }
+      const rows = binding.rows ?? /* @__PURE__ */ new Map();
+      binding.rows = rows;
+      const seen = /* @__PURE__ */ new Set();
+      for (const row of root.querySelectorAll(ABILITY_MENU_ROW_SELECTOR)) {
+        const body = row.querySelector(ABILITY_MENU_DESCRIPTION_SELECTOR);
+        if (!body || seen.has(body)) continue;
+        seen.add(body);
+        let state = rows.get(body);
+        if (!state) {
+          const collected = collectBody(body);
+          if (!collected) continue;
+          state = {
+            body,
+            entries: collected.entries,
+            originalText: collected.text,
+            applied: null
+          };
+          rows.set(body, state);
+          continue;
+        }
+        if (!entriesIntact(state.entries, state.applied)) {
+          this.#restoreMenuRow(state);
+          const refreshed = collectBody(body);
+          if (!refreshed) continue;
+          state.entries = refreshed.entries;
+          state.originalText = refreshed.text;
+        }
+      }
+      for (const body of rows.keys()) {
+        if (!body.isConnected || !seen.has(body)) rows.delete(body);
+      }
+      this.#ensureValue(binding);
+    }
+    #restoreMenuRow(state) {
+      if (!state?.applied) return;
+      for (const entry of state.entries ?? []) {
+        if (entry.kind === "symbol") continue;
+        const applied = state.applied.get(entry.node);
+        if (applied !== void 0 && entry.node.nodeValue === applied) {
+          entry.node.nodeValue = entry.original;
+        }
+      }
+      state.applied = null;
+    }
+    #processAbilityTooltip(binding, root) {
+      const collected = collectTooltipText(root);
+      if (!collected) {
+        binding.body = null;
+        binding.bodyEntries = null;
+        binding.bodyApplied = null;
+        binding.bodyAppliedRendered = null;
+        return;
+      }
+      binding.body = root;
+      binding.titleOriginal = null;
+      binding.titleApplied = null;
+      if (binding.body !== root || !sameEntries(binding.bodyEntries, collected.entries)) {
+        binding.bodyEntries = collected.entries;
+        binding.bodyApplied = null;
+        binding.bodyAppliedRendered = null;
+      } else if (!entriesIntact(binding.bodyEntries, binding.bodyApplied)) {
+        this.#restoreBody(binding);
+        const refreshed = collectTooltipText(root);
+        binding.bodyEntries = refreshed?.entries ?? collected.entries;
+        binding.bodyApplied = null;
+        binding.bodyAppliedRendered = null;
+      }
+      this.#applyAbilityTooltip(binding);
+    }
+    #applyAbilityTooltip(binding) {
+      if (!binding.body || !binding.bodyEntries) return;
+      if (!this.translateText) {
+        this.#restoreBody(binding);
+        return;
+      }
+      if (!entriesIntact(binding.bodyEntries, binding.bodyApplied)) return;
+      const original = entriesText(binding.bodyEntries, true);
+      const translated = this.#abilityTooltipTranslation(original);
+      const plan = translated ? planBodyUpdate(binding.bodyEntries, translated) : null;
+      if (!plan) {
+        this.#restoreBody(binding);
+        return;
+      }
+      for (const { node, value: next } of plan) {
+        if (node.nodeValue !== next) node.nodeValue = next;
+      }
+      binding.bodyApplied = new Map(plan.map(({ node, value: next }) => [node, next]));
+      binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+    }
+    #abilityTooltipTranslation(original) {
+      const wanted = abilityLineKey(original);
+      if (!wanted) return null;
+      const translations = /* @__PURE__ */ new Set();
+      for (const binding of this.bindings.values()) {
+        if (!binding.abilityMenu || !binding.rows) continue;
+        const value = this.resolved.get(binding.key);
+        if (!value || value.status !== "ok") continue;
+        const faces = value.faceIndex === null || value.faceIndex === void 0 ? value.record.faces ?? [] : [value.record.faces[value.faceIndex]].filter(Boolean);
+        const lines = /* @__PURE__ */ new Set();
+        for (const state of binding.rows.values()) {
+          const rowKey = abilityLineKey(state.originalText);
+          if (!rowKey) continue;
+          if (rowKey === wanted) lines.add(state.originalText);
+          for (const face of faces) {
+            for (const rawLine of String(face.enText ?? "").split(/\r?\n/)) {
+              const line = rawLine.trim();
+              if (!line) continue;
+              const colon = line.search(/[:：]/);
+              const detail = colon >= 0 ? line.slice(colon + 1) : line;
+              if (abilityLineKey(detail) === rowKey) lines.add(line);
+            }
+          }
+        }
+        for (const line of lines) {
+          if (abilityLineKey(line) !== wanted) continue;
+          const translated = translateAbilityText(value, line, {
+            sourceName: binding.nameOriginalName ?? ""
+          });
+          if (translated) translations.add(translated);
+        }
+      }
+      return translations.size === 1 ? [...translations][0] : null;
+    }
+    #rescanAbilityTooltips() {
+      for (const tooltip of this.document.querySelectorAll(ABILITY_TOOLTIP_SELECTOR)) {
+        this.pendingRoots.add(tooltip);
+      }
+      if (this.pendingRoots.size > 0) this.#scheduleFlush();
+    }
+    #applyAbilityMenu(binding, value) {
+      if (!binding.rows) return;
+      if (!this.translateText) {
+        for (const state of binding.rows.values()) this.#restoreMenuRow(state);
+        return;
+      }
+      for (const state of binding.rows.values()) {
+        if (!state.body.isConnected) continue;
+        if (!entriesIntact(state.entries, state.applied)) continue;
+        const translated = value?.status === "ok" ? translateAbilityText(value, state.originalText, {
+          sourceName: binding.nameOriginalName ?? ""
+        }) : null;
+        if (!translated) {
+          this.#restoreMenuRow(state);
+          continue;
+        }
+        const plan = planBodyUpdate(state.entries, translated);
+        if (!plan) {
+          this.#restoreMenuRow(state);
+          continue;
+        }
+        for (const { node, value: next } of plan) {
+          if (node.nodeValue !== next) node.nodeValue = next;
+        }
+        state.applied = new Map(plan.map(({ node, value: next }) => [node, next]));
+      }
+      this.#rescanAbilityTooltips();
     }
     #syncSpellName(binding, root) {
       const tile = root.closest("[data-stack-item-id]") ?? root;
@@ -3326,6 +3548,10 @@ h3 {
       }
     }
     #applyValue(binding, value) {
+      if (binding.abilityMenu) {
+        this.#applyAbilityMenu(binding, value);
+        return;
+      }
       this.#applyName(binding, value);
       this.#applyBody(binding, value);
     }
@@ -4933,6 +5159,7 @@ h3 {
     { en: "Select all", zh: "全选" },
     { en: "Discard changes", zh: "放弃更改" },
     { en: "Discard unsaved changes?", zh: "放弃未保存的更改？" },
+    { en: "loyalty:", zh: "忠诚：" },
     { en: "Yes", zh: "是" },
     { en: "No", zh: "否" },
     { en: "Save changes", zh: "保存更改" },

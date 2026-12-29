@@ -231,3 +231,20 @@ export const untranslatedCard = {
   zhs_card: null,
   other_faces: [],
 };
+
+export const minscAndBoo = {
+  name: 'Minsc & Boo, Timeless Heroes',
+  oracle_id: 'oracle-minsc-and-boo',
+  scryfall_id: 'minsc-and-boo-1',
+  face_name: null,
+  type_line: 'Legendary Planeswalker — Minsc',
+  oracle_text: "When Minsc & Boo enters and at the beginning of your upkeep, you may create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n+1: Put three +1/+1 counters on up to one target creature with trample or haste.\n−2: Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.\nMinsc & Boo, Timeless Heroes can be your commander.",
+  zhs_oracle: {
+    name: '历时英雄明斯克与布布',
+    face_name: null,
+    type_line: '传奇鹏洛客～明斯克',
+    oracle_text: "当明斯克与布布进场和在你的维持开始时，你可以派出传奇衍生生物布布，其为1/1红色，具践踏与敏捷异能的仓鼠。\n+1：在至多一个目标具践踏或敏捷异能的生物上放置三个+1/+1指示物。\n-2：牺牲一个生物。当你如此作时，明斯克与布布对任意一个目标造成X点伤害，X为该生物的力量。如果所牺牲的生物是仓鼠，则抓X张牌。\n明斯克与布布可用作指挥官。",
+  },
+  zhs_card: null,
+  other_faces: [],
+};

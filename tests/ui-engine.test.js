@@ -596,3 +596,22 @@ test('the current decision surface translates its chrome and wait states', () =>
   assert.equal(doc.querySelector('#decision-sideboarding').textContent, '双方牌手正在替换备牌。');
   assert.equal(doc.querySelector('#decision-loop').textContent, '回应循环捷径提议。');
 });
+
+test('the loyalty prefix in ability menu labels is localized', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div role="menu" aria-label="Abilities for Minsc & Boo, Timeless Heroes">
+        <div class="at-card-row">
+          <span class="sr-only"><span>+1</span><span id="loyalty-prefix"> loyalty: </span></span>
+          <span class="at-card-clamp">Put three +1/+1 counters on up to one target creature with trample or haste.</span>
+        </div>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#loyalty-prefix').textContent, ' 忠诚： ');
+  assert.equal(
+    doc.querySelector('.at-card-clamp').textContent,
+    'Put three +1/+1 counters on up to one target creature with trample or haste.',
+  );
+});

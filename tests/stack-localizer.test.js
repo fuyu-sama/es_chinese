@@ -9,6 +9,7 @@ import {
 import {
   lightningBolt,
   llanowarElves,
+  minscAndBoo,
   momirAvatar,
   sealOfFire,
   slimefootAndSquee,
@@ -162,6 +163,86 @@ test('a target name in the ability text is matched through the target row or pre
   const previewBody = document.querySelector('[data-testid="ability-preview-body"]');
   assert.equal(previewBody.firstChild.nodeValue, chinese);
   assert.equal(previewBody.querySelector('.mt-2').textContent, 'Forge AI');
+  localizer.stop();
+});
+
+test('planeswalker ability menus translate each rules line and restore their original text', async () => {
+  const first = 'Put three +1/+1 counters on up to one target creature with trample or haste.';
+  const second = "Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.";
+  const unknown = 'Draw seven cards.';
+  const { document, catalog, localizer } = boot({
+    body: `
+      <div role="menu" aria-label="Abilities for Minsc & Boo, Timeless Heroes">
+        <div class="at-card-row"><button class="pk-row-hit" role="menuitem"><span class="at-card-clamp">${first}</span></button><kbd>1</kbd></div>
+        <div class="at-card-row"><button class="pk-row-hit" role="menuitem"><span class="at-card-clamp">${second}</span></button><kbd>2</kbd></div>
+        <div class="at-card-row"><button class="pk-row-hit" role="menuitem"><span class="at-card-clamp">${unknown}</span></button><kbd>3</kbd></div>
+      </div>
+    `,
+    values: { [minscAndBoo.name.toLowerCase()]: okValue(minscAndBoo) },
+  });
+  await settle();
+  localizer.flush();
+
+  const menu = document.querySelector('[role="menu"]');
+  const labels = [...menu.querySelectorAll('.at-card-clamp')];
+  assert.equal(menu.getAttribute('aria-label'), 'Abilities for Minsc & Boo, Timeless Heroes');
+  assert.deepEqual(
+    labels.map((label) => label.textContent),
+    [
+      '在至多一个目标具践踏或敏捷异能的生物上放置三个+1/+1指示物。',
+      '牺牲一个生物。当你如此作时，明斯克与布布对任意一个目标造成X点伤害，X为该生物的力量。如果所牺牲的生物是仓鼠，则抓X张牌。',
+      unknown,
+    ],
+  );
+  assert.deepEqual([...menu.querySelectorAll('kbd')].map((node) => node.textContent), ['1', '2', '3']);
+
+  localizer.setTranslateText(false);
+  assert.deepEqual(
+    labels.map((label) => label.textContent),
+    [first, second, unknown],
+  );
+  localizer.setTranslateText(true);
+  assert.equal(labels[0].textContent, '在至多一个目标具践踏或敏捷异能的生物上放置三个+1/+1指示物。');
+  assert.equal(labels[1].textContent, '牺牲一个生物。当你如此作时，明斯克与布布对任意一个目标造成X点伤害，X为该生物的力量。如果所牺牲的生物是仓鼠，则抓X张牌。');
+  assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
+test('ability menu hover details translate the full loyalty lines with their costs', async () => {
+  const plusOne = '+1: Put three +1/+1 counters on up to one target creature with trample or haste.';
+  const minusTwo = "−2: Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.";
+  const plusOneZh = '+1：在至多一个目标具践踏或敏捷异能的生物上放置三个+1/+1指示物。';
+  const minusTwoZh = "-2：牺牲一个生物。当你如此作时，明斯克与布布对任意一个目标造成X点伤害，X为该生物的力量。如果所牺牲的生物是仓鼠，则抓X张牌。";
+  const { document, localizer } = boot({
+    body: `
+      <div role="menu" aria-label="Abilities for Minsc & Boo, Timeless Heroes">
+        <div class="at-card-row"><button class="pk-row-hit" role="menuitem"><span class="at-card-clamp">Put three +1/+1 counters on up to one target creature with trample or haste.</span></button></div>
+        <div class="at-card-row"><button class="pk-row-hit" role="menuitem"><span class="at-card-clamp">Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.</span></button></div>
+      </div>
+      <div id="plus-one-tip" role="tooltip"><span class="block font-serif">${plusOne}</span><svg aria-hidden="true"><path></path></svg></div>
+      <div id="minus-two-tip" role="tooltip"><span class="block font-serif">${minusTwo}</span><svg aria-hidden="true"><path></path></svg></div>
+    `,
+    values: { [minscAndBoo.name.toLowerCase()]: okValue(minscAndBoo) },
+  });
+  await settle();
+  localizer.flush();
+  await settle();
+  localizer.flush();
+
+  const plusTip = document.querySelector('#plus-one-tip');
+  const minusTip = document.querySelector('#minus-two-tip');
+  assert.equal(plusTip.textContent, plusOneZh);
+  assert.equal(plusTip.querySelector('svg').textContent, '');
+  assert.equal(minusTip.textContent, minusTwoZh);
+
+  localizer.setTranslateText(false);
+  assert.equal(plusTip.textContent, plusOne);
+  assert.equal(minusTip.textContent, minusTwo);
+  localizer.setTranslateText(true);
+  await settle();
+  localizer.flush();
+  assert.equal(plusTip.textContent, plusOneZh);
+  assert.equal(minusTip.textContent, minusTwoZh);
   localizer.stop();
 });
 

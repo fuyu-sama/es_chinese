@@ -1119,6 +1119,7 @@ const rules = [
   { en: "Select all", zh: "全选" },
   { en: "Discard changes", zh: "放弃更改" },
   { en: "Discard unsaved changes?", zh: "放弃未保存的更改？" },
+  { en: "loyalty:", zh: "忠诚：" },
   { en: "Yes", zh: "是" },
   { en: "No", zh: "否" },
   { en: "Save changes", zh: "保存更改" },

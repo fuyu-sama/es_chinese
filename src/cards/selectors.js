@@ -63,13 +63,23 @@ export const QUESTION_SURFACE_TITLE_SELECTOR = '.pk-title';
 export const QUESTION_SURFACE_BODY_SELECTOR = '.pk-question';
 export const QUESTION_SURFACE_NAME_SELECTOR = '.wr-surface-card-name';
 
+/**
+ * Ability selection menus (for example planeswalker loyalty abilities) render
+ * each rules line inside an `.at-card-clamp`. The menu's accessible name is
+ * the only place that identifies the source card.
+ */
+export const ABILITY_MENU_SELECTOR = '[role="menu"][aria-label^="Abilities for "]';
+export const ABILITY_MENU_ROW_SELECTOR = '.at-card-row';
+export const ABILITY_MENU_DESCRIPTION_SELECTOR = '.at-card-clamp';
+export const ABILITY_TOOLTIP_SELECTOR = '[role="tooltip"]';
+
 export const CARD_NAME_SKIP_SELECTOR = [
   `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > button`,
   `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
   `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`,
 ].join(', ');
 
-export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}`;
+export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
 
 /**
  * Card-library lookup controls. The deck editor's add-card field and its
