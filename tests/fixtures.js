@@ -71,6 +71,23 @@ export const sealOfFire = {
   other_faces: [],
 };
 
+export const slimefootAndSquee = {
+  name: 'Slimefoot and Squee',
+  oracle_id: 'oracle-slimefoot-and-squee',
+  scryfall_id: 'slimefoot-and-squee-1',
+  face_name: null,
+  type_line: 'Legendary Creature — Fungus Warrior',
+  oracle_text: 'Whenever Slimefoot and Squee enters or attacks, create a 1/1 green Saproling creature token.\n{1}{B}{R}{G}, Sacrifice a Saproling: Return this card and up to one other target creature card from your graveyard to the battlefield. Activate only as a sorcery.',
+  zhs_oracle: {
+    name: '黏足与斯奎',
+    face_name: null,
+    type_line: '传奇生物～真菌／鬼怪',
+    oracle_text: '每当黏足与斯奎进场或攻击时，派出一个1/1绿色腐生物衍生生物。\n{1}{B}{R}{G}，牺牲一个腐生物：将此牌和至多另一张目标生物牌从你的坟墓场移回战场。只能于法术时机起动。',
+  },
+  zhs_card: null,
+  other_faces: [],
+};
+
 export const solemnSimulacrum = {
   name: 'Solemn Simulacrum',
   oracle_id: 'oracle-solemn-simulacrum',

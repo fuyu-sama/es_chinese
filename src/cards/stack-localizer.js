@@ -7,11 +7,15 @@ import {
 import {
   splitAbilitySymbols,
   translateAbilityText,
+  translatePromptText,
 } from './ability-text.js';
 import { directNameTextNode, extractImageName } from './extract.js';
 import { translatedLabel } from './records.js';
 import {
   CARD_IMAGE_SELECTOR,
+  QUESTION_BODY_SELECTOR,
+  QUESTION_PANEL_SELECTOR,
+  QUESTION_TITLE_SELECTOR,
   STACK_ABILITY_BODY_SELECTOR,
   STACK_INLINE_SELECTOR,
   STACK_SPELL_DESCRIPTION_SELECTOR,
@@ -266,9 +270,10 @@ export class StackLocalizer {
 
   #processRoot(root) {
     const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
+    const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
     let binding = this.bindings.get(root);
     if (!binding) {
-      binding = { root, spellDescription };
+      binding = { root, spellDescription, questionPanel };
       this.bindings.set(root, binding);
     }
     if (spellDescription) this.#syncSpellName(binding, root);
@@ -292,7 +297,9 @@ export class StackLocalizer {
   }
 
   #syncName(binding, root) {
-    const nameElement = abilityNameElement(root);
+    const nameElement = binding.questionPanel
+      ? root.querySelector(QUESTION_TITLE_SELECTOR)
+      : abilityNameElement(root);
     const nameNode = nameElement ? directNameTextNode(nameElement) : null;
     if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
       binding.nameElement = nameElement;
@@ -313,7 +320,11 @@ export class StackLocalizer {
   }
 
   #syncBody(binding, root) {
-    const body = binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+    const body = binding.questionPanel
+      ? root.querySelector(QUESTION_BODY_SELECTOR)
+      : binding.spellDescription
+        ? root
+        : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
     const collected = body ? collectBody(body) : null;
     if (!body || !collected) {
       binding.body = null;
@@ -414,11 +425,17 @@ export class StackLocalizer {
     if (current !== binding.bodyOriginalText && current !== binding.bodyAppliedRendered) return;
 
     const targets = this.#targetNamesFor(binding);
+    const sourceName = binding.nameOriginalName ?? '';
     const translated = value?.status === 'ok'
-      ? translateAbilityText(value, binding.bodyOriginalText, {
-        sourceName: binding.nameOriginalName ?? '',
-        targets,
-      })
+      ? (
+          (binding.questionPanel
+            ? translatePromptText(value, binding.bodyOriginalText, { sourceName })
+            : null)
+          ?? translateAbilityText(value, binding.bodyOriginalText, {
+            sourceName,
+            targets,
+          })
+        )
       : null;
     if (!translated) {
       this.#restoreBody(binding);
@@ -450,6 +467,8 @@ export class StackLocalizer {
       const clean = cleanTargetText(value);
       if (clean) names.push(clean);
     };
+
+    if (binding.questionPanel) return [];
 
     if (binding.spellDescription) {
       const tile = binding.root.closest('[data-stack-item-id]') ?? binding.root;

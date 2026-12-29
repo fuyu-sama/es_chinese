@@ -39,7 +39,17 @@ export const CARD_SURFACE_SELECTOR = CARD_SURFACE_SELECTORS.join(', ');
 export const STACK_ABILITY_ROOT_SELECTOR = '[data-stack-item-kind="ability"], [data-ability-preview]';
 export const STACK_ABILITY_BODY_SELECTOR = '[data-testid="ability-body"], [data-testid="ability-preview-body"]';
 export const STACK_SPELL_DESCRIPTION_SELECTOR = '[data-testid="spell-description"]';
-export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}`;
+
+/**
+ * The card-anchored question surface used by the game's decision panel. The
+ * heading is the source card's name and the body is the question text (often
+ * a Forge rules prompt prefixed with that same name).
+ */
+export const QUESTION_PANEL_SELECTOR = '[data-testid="at-card-live-panel"][data-mode="question"]';
+export const QUESTION_TITLE_SELECTOR = '.at-card-title';
+export const QUESTION_BODY_SELECTOR = '.at-card-question';
+
+export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}`;
 
 /**
  * Card-library lookup controls. The deck editor's add-card field and its
@@ -68,6 +78,7 @@ export const UI_SKIP_SELECTORS = [
   '[data-ability-preview] > div:first-child > span:first-child',
   STACK_ABILITY_BODY_SELECTOR,
   STACK_SPELL_DESCRIPTION_SELECTOR,
+  QUESTION_TITLE_SELECTOR,
   'script, style, noscript, template, code, pre, textarea, svg, math',
   '[contenteditable="true"]',
   '[data-es-zh-owned]',

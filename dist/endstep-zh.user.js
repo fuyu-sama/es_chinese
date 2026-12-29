@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.6
+// @version      1.2.7
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1185,7 +1185,10 @@
   var STACK_ABILITY_ROOT_SELECTOR = '[data-stack-item-kind="ability"], [data-ability-preview]';
   var STACK_ABILITY_BODY_SELECTOR = '[data-testid="ability-body"], [data-testid="ability-preview-body"]';
   var STACK_SPELL_DESCRIPTION_SELECTOR = '[data-testid="spell-description"]';
-  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}`;
+  var QUESTION_PANEL_SELECTOR = '[data-testid="at-card-live-panel"][data-mode="question"]';
+  var QUESTION_TITLE_SELECTOR = ".at-card-title";
+  var QUESTION_BODY_SELECTOR = ".at-card-question";
+  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}`;
   var CARD_SEARCH_INPUT_SELECTOR = ".es-cn-input, #commander-search-input";
   var CARD_SEARCH_SELECTORS = {
     combo: ".es-cn",
@@ -1205,6 +1208,7 @@
     "[data-ability-preview] > div:first-child > span:first-child",
     STACK_ABILITY_BODY_SELECTOR,
     STACK_SPELL_DESCRIPTION_SELECTOR,
+    QUESTION_TITLE_SELECTOR,
     "script, style, noscript, template, code, pre, textarea, svg, math",
     '[contenteditable="true"]',
     "[data-es-zh-owned]",
@@ -2882,6 +2886,66 @@ h3 {
     const translated = [...matches][0];
     return `${zhPrefix ? `${zhPrefix} - ` : ""}${translated}${suffix}`;
   }
+  var FORGE_PROMPT_ZH = /* @__PURE__ */ new Map([
+    [
+      "if a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.",
+      "如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。"
+    ],
+    [
+      "if a commander is in a graveyard or in exile and that object was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.",
+      "如果指挥官在坟墓场或放逐区中，且该物件自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。"
+    ],
+    [
+      "if a commander would be put into its owner's hand or library from anywhere, its owner may put it into the command zone instead.",
+      "如果指挥官将从任何区域被置入其拥有者的手牌或牌库，其拥有者可以改为将其置入统帅区。"
+    ],
+    [
+      "if a commander would be put into its owner's graveyard or exile from anywhere, that player may put it into the command zone instead.",
+      "如果指挥官将从任何区域被置入其拥有者的坟墓场或放逐区，该牌手可以改为将其置入统帅区。"
+    ],
+    [
+      "if a commander would be exiled or put into hand, graveyard, or library from anywhere, that player may put it into the command zone instead.",
+      "如果指挥官将从任何区域被放逐，或被置入手牌、坟墓场或牌库，该牌手可以改为将其置入统帅区。"
+    ],
+    [
+      "if a signature spell would be put into another zone from the stack, put it into the command zone instead.",
+      "如果符印咒语将从堆叠被置入另一个区域，改为将其置入统帅区。"
+    ]
+  ]);
+  function normalizePrompt(text) {
+    return String(text ?? "").replace(/\r\n?/g, " ").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
+  }
+  function promptCardName(value, faces, sourceName) {
+    const source = String(sourceName ?? "").trim();
+    if (!source) return null;
+    const face = faces.find((item) => item.enName?.toLowerCase() === source.toLowerCase());
+    const zh = face?.zhName ?? (value.record.en?.toLowerCase() === source.toLowerCase() ? value.record.zh : null) ?? translatedLabel(value);
+    if (!zh) return null;
+    return { en: source, zh };
+  }
+  function translatePromptText(value, prompt, {
+    sourceName = ""
+  } = {}) {
+    if (!value || value.status !== "ok" || !value.record || !value.record.hasZh) return null;
+    const text = normalizePrompt(prompt);
+    if (!text) return null;
+    const record = value.record;
+    const faces = value.faceIndex === null || value.faceIndex === void 0 ? record.faces ?? [] : [record.faces[value.faceIndex]].filter(Boolean);
+    const name = promptCardName(value, faces, sourceName);
+    let core = text;
+    let prefix = "";
+    if (name) {
+      const pattern = new RegExp(`^${escapeRegExp(name.en)}\\s*[:：]\\s*`, "i");
+      const match = pattern.exec(core);
+      if (match) {
+        prefix = `${name.zh}：`;
+        core = core.slice(match[0].length).trim();
+      }
+    }
+    const translated = FORGE_PROMPT_ZH.get(core.toLowerCase());
+    if (!translated) return null;
+    return `${prefix}${translated}`;
+  }
   function splitAbilitySymbols(text) {
     const segments = [];
     const tokens = [];
@@ -3105,9 +3169,10 @@ h3 {
     }
     #processRoot(root) {
       const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
+      const questionPanel = root.matches(QUESTION_PANEL_SELECTOR);
       let binding = this.bindings.get(root);
       if (!binding) {
-        binding = { root, spellDescription };
+        binding = { root, spellDescription, questionPanel };
         this.bindings.set(root, binding);
       }
       if (spellDescription) this.#syncSpellName(binding, root);
@@ -3129,7 +3194,7 @@ h3 {
       binding.key = sourceName ? normalizeName(sourceName) : null;
     }
     #syncName(binding, root) {
-      const nameElement = abilityNameElement(root);
+      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : abilityNameElement(root);
       const nameNode = nameElement ? directNameTextNode(nameElement) : null;
       if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
         binding.nameElement = nameElement;
@@ -3149,7 +3214,7 @@ h3 {
       binding.key = binding.nameOriginalName ? normalizeName(binding.nameOriginalName) : null;
     }
     #syncBody(binding, root) {
-      const body = binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
       const collected = body ? collectBody(body) : null;
       if (!body || !collected) {
         binding.body = null;
@@ -3237,8 +3302,9 @@ h3 {
       const current = inlineText(binding.bodyEntries);
       if (current !== binding.bodyOriginalText && current !== binding.bodyAppliedRendered) return;
       const targets = this.#targetNamesFor(binding);
-      const translated = value?.status === "ok" ? translateAbilityText(value, binding.bodyOriginalText, {
-        sourceName: binding.nameOriginalName ?? "",
+      const sourceName = binding.nameOriginalName ?? "";
+      const translated = value?.status === "ok" ? (binding.questionPanel ? translatePromptText(value, binding.bodyOriginalText, { sourceName }) : null) ?? translateAbilityText(value, binding.bodyOriginalText, {
+        sourceName,
         targets
       }) : null;
       if (!translated) {
@@ -3266,6 +3332,7 @@ h3 {
         const clean = cleanTargetText(value);
         if (clean) names.push(clean);
       };
+      if (binding.questionPanel) return [];
       if (binding.spellDescription) {
         const tile = binding.root.closest("[data-stack-item-id]") ?? binding.root;
         for (const label of tile.querySelectorAll("span[title]")) {

@@ -11,6 +11,7 @@ import {
   llanowarElves,
   momirAvatar,
   sealOfFire,
+  slimefootAndSquee,
   solemnSimulacrum,
 } from './fixtures.js';
 import {
@@ -240,5 +241,66 @@ test('spell descriptions on stack cards are translated, including their title to
   localizer.setTranslateText(false);
   assert.equal(description.textContent, english);
   assert.equal(description.getAttribute('title'), english);
+  localizer.stop();
+});
+
+test('card-anchored rules questions translate the card name and the Forge prompt', async () => {
+  const prompt = 'Slimefoot and Squee: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.';
+  const chinese = '黏足与斯奎：如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。';
+  const { document, catalog, localizer } = boot({
+    body: `
+      <div data-testid="at-card-live-panel" data-mode="question" class="at-card-panel pk-panel">
+        <div class="at-card-head">
+          <div class="at-card-head-line">
+            <h2 class="at-card-title pk-title">Slimefoot and Squee</h2>
+          </div>
+          <p class="at-card-question pk-question">${prompt}</p>
+        </div>
+        <div class="at-card-rows"><button>Yes</button><button>No</button></div>
+      </div>
+    `,
+    values: { 'slimefoot and squee': okValue(slimefootAndSquee) },
+  });
+  await settle();
+  localizer.flush();
+
+  const title = document.querySelector('.at-card-title');
+  const question = document.querySelector('.at-card-question');
+  assert.equal(title.textContent, '黏足与斯奎');
+  assert.equal(question.textContent, chinese);
+  assert.deepEqual(
+    [...document.querySelectorAll('.at-card-rows button')].map((button) => button.textContent),
+    ['Yes', 'No'],
+  );
+
+  localizer.setTranslateNames(false);
+  assert.equal(title.textContent, 'Slimefoot and Squee');
+  assert.equal(question.textContent, chinese);
+  localizer.setTranslateText(false);
+  assert.equal(question.textContent, prompt);
+  localizer.setTranslateNames(true);
+  localizer.setTranslateText(true);
+  assert.equal(title.textContent, '黏足与斯奎');
+  assert.equal(question.textContent, chinese);
+  assert.equal(catalog.calls.length, 1);
+  localizer.stop();
+});
+
+test('an unknown Forge question stays in English while its card title still translates', async () => {
+  const prompt = 'Slimefoot and Squee: If a permanent leaves the battlefield, its owner may do the thing.';
+  const { document, localizer } = boot({
+    body: `
+      <div data-testid="at-card-live-panel" data-mode="question">
+        <h2 class="at-card-title">Slimefoot and Squee</h2>
+        <p class="at-card-question">${prompt}</p>
+        <div class="at-card-rows"><button>Yes</button><button>No</button></div>
+      </div>
+    `,
+    values: { 'slimefoot and squee': okValue(slimefootAndSquee) },
+  });
+  await settle();
+  localizer.flush();
+  assert.equal(document.querySelector('.at-card-title').textContent, '黏足与斯奎');
+  assert.equal(document.querySelector('.at-card-question').textContent, prompt);
   localizer.stop();
 });

@@ -1,3 +1,5 @@
+import { translatedLabel } from './records.js';
+
 const SELF = '\u0001';
 const TARGET = '\u0002';
 const MAGIC_SYMBOL = /\{[^{}()\s]+\}/g;
@@ -237,6 +239,88 @@ export function translateAbilityText(value, description, {
 
   const translated = [...matches][0];
   return `${zhPrefix ? `${zhPrefix} - ` : ''}${translated}${suffix}`;
+}
+
+const FORGE_PROMPT_ZH = new Map([
+  [
+    'if a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.',
+    '如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。',
+  ],
+  [
+    'if a commander is in a graveyard or in exile and that object was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.',
+    '如果指挥官在坟墓场或放逐区中，且该物件自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。',
+  ],
+  [
+    "if a commander would be put into its owner's hand or library from anywhere, its owner may put it into the command zone instead.",
+    '如果指挥官将从任何区域被置入其拥有者的手牌或牌库，其拥有者可以改为将其置入统帅区。',
+  ],
+  [
+    "if a commander would be put into its owner's graveyard or exile from anywhere, that player may put it into the command zone instead.",
+    '如果指挥官将从任何区域被置入其拥有者的坟墓场或放逐区，该牌手可以改为将其置入统帅区。',
+  ],
+  [
+    'if a commander would be exiled or put into hand, graveyard, or library from anywhere, that player may put it into the command zone instead.',
+    '如果指挥官将从任何区域被放逐，或被置入手牌、坟墓场或牌库，该牌手可以改为将其置入统帅区。',
+  ],
+  [
+    'if a signature spell would be put into another zone from the stack, put it into the command zone instead.',
+    '如果符印咒语将从堆叠被置入另一个区域，改为将其置入统帅区。',
+  ],
+]);
+
+function normalizePrompt(text) {
+  return String(text ?? '')
+    .replace(/\r\n?/g, ' ')
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function promptCardName(value, faces, sourceName) {
+  const source = String(sourceName ?? '').trim();
+  if (!source) return null;
+  const face = faces.find((item) => item.enName?.toLowerCase() === source.toLowerCase());
+  const zh = face?.zhName
+    ?? (value.record.en?.toLowerCase() === source.toLowerCase() ? value.record.zh : null)
+    ?? translatedLabel(value);
+  if (!zh) return null;
+  return { en: source, zh };
+}
+
+/**
+ * Translate a card-linked Forge prompt that is not card Oracle text. These
+ * questions use a fixed rules reminder, usually repeated after the source
+ * card's name. Unknown prompts are left untouched rather than machine
+ * translated; callers may still try `translateAbilityText` for Oracle text.
+ */
+export function translatePromptText(value, prompt, {
+  sourceName = '',
+} = {}) {
+  if (!value || value.status !== 'ok' || !value.record || !value.record.hasZh) return null;
+  const text = normalizePrompt(prompt);
+  if (!text) return null;
+
+  const record = value.record;
+  const faces = value.faceIndex === null || value.faceIndex === undefined
+    ? record.faces ?? []
+    : [record.faces[value.faceIndex]].filter(Boolean);
+  const name = promptCardName(value, faces, sourceName);
+  let core = text;
+  let prefix = '';
+
+  if (name) {
+    const pattern = new RegExp(`^${escapeRegExp(name.en)}\\s*[:：]\\s*`, 'i');
+    const match = pattern.exec(core);
+    if (match) {
+      prefix = `${name.zh}：`;
+      core = core.slice(match[0].length).trim();
+    }
+  }
+
+  const translated = FORGE_PROMPT_ZH.get(core.toLowerCase());
+  if (!translated) return null;
+  return `${prefix}${translated}`;
 }
 
 export function splitAbilitySymbols(text) {

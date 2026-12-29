@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { translateAbilityText } from '../src/cards/ability-text.js';
+import { translateAbilityText, translatePromptText } from '../src/cards/ability-text.js';
 import {
   buildRecord,
   resolutionToValue,
@@ -12,6 +12,7 @@ import {
   llanowarElves,
   momirAvatar,
   sealOfFire,
+  slimefootAndSquee,
   solemnSimulacrum,
 } from './fixtures.js';
 
@@ -124,5 +125,33 @@ test('face-specific ideal descriptions use that face translation', () => {
       sourceName: 'Reflection of Kiki-Jiki',
     }),
     '奇奇几奇映影 - 派出一个衍生物。',
+  );
+});
+
+test('fixed Forge rules questions translate with the source card name', () => {
+  const value = okValue(slimefootAndSquee);
+  assert.equal(
+    translatePromptText(
+      value,
+      'Slimefoot and Squee: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.',
+      { sourceName: 'Slimefoot and Squee' },
+    ),
+    '黏足与斯奎：如果指挥官在坟墓场或放逐区中，且该牌自上次检查状态动作以来被置入该区域，其拥有者可以将其置入统帅区。',
+  );
+  assert.equal(
+    translatePromptText(
+      value,
+      "If a commander would be put into its owner's hand or library from anywhere, its owner may put it into the command zone instead.",
+      { sourceName: 'Slimefoot and Squee' },
+    ),
+    '如果指挥官将从任何区域被置入其拥有者的手牌或牌库，其拥有者可以改为将其置入统帅区。',
+  );
+  assert.equal(
+    translatePromptText(
+      value,
+      'Slimefoot and Squee: If a permanent leaves the battlefield, its owner may do the thing.',
+      { sourceName: 'Slimefoot and Squee' },
+    ),
+    null,
   );
 });
