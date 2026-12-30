@@ -533,6 +533,62 @@ export function translatePromptTemplate(value, prompt, {
   return null;
 }
 
+const DAMAGE_ASSIGNMENT_CLAUSES_ZH = new Map([
+  ['divide it among the blockers', '在阻挡者之间分配伤害'],
+  ['divide it among the blockers and the defending player', '在阻挡者与防御牌手之间分配伤害'],
+  ['divide it among the blockers and the defending planeswalker', '在阻挡者与防御鹏洛客之间分配伤害'],
+  [
+    'assign lethal to each before it tramples over',
+    '必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手',
+  ],
+  [
+    'assign lethal to each blocker before it tramples over',
+    '必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手',
+  ],
+  [
+    'assign lethal to the blocker before it tramples over',
+    '必须先为该阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手',
+  ],
+  [
+    'assign lethal to the blocker before it can trample over',
+    '必须先为该阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手',
+  ],
+  ['assign the excess to the defending player', '将溢出伤害分配给防御牌手'],
+  ['assign the excess damage to the defending player', '将溢出伤害分配给防御牌手'],
+  ['assign the remaining damage to the defending player', '将剩余伤害分配给防御牌手'],
+  ['assign the rest of the damage to the defending player', '将剩余伤害分配给防御牌手'],
+  ['assign the rest to the defending player', '将剩余伤害分配给防御牌手'],
+]);
+
+/**
+ * Forge generates the combat damage-assignment explanation from the attacking
+ * creature's English name and its power. Translate only the known instruction
+ * clauses, keeping the card name and amount supplied by the game.
+ */
+export function translateDamageDescription(value, message, {
+  sourceName = '',
+} = {}) {
+  if (!value || value.status !== 'ok' || !value.record || !value.record.hasZh) return null;
+  const text = normalizePrompt(message).replace(/[\u2013\u2014\u2212]/g, '-');
+  if (!text) return null;
+  const record = value.record;
+  const faces = value.faceIndex === null || value.faceIndex === undefined
+    ? record.faces ?? []
+    : [record.faces[value.faceIndex]].filter(Boolean);
+  const name = promptCardName(value, faces, sourceName);
+  if (!name) return null;
+  const match = /^(.+?) deals (\d+) damage - (.+)$/i.exec(text);
+  if (!match || labelKey(match[1]) !== labelKey(name.en)) return null;
+  const clauses = match[3]
+    .replace(/[.。]\s*$/, '')
+    .split(/\s*;\s*/)
+    .map((clause) => clause.replace(/\s+/g, ' ').trim().toLowerCase());
+  if (clauses.length === 0) return null;
+  const translated = clauses.map((clause) => DAMAGE_ASSIGNMENT_CLAUSES_ZH.get(clause));
+  if (translated.some((clause) => !clause)) return null;
+  return `${name.zh}造成${match[2]}点伤害——${translated.join('；')}。`;
+}
+
 export function splitAbilitySymbols(text) {
   const segments = [];
   const tokens = [];

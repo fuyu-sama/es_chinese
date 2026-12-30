@@ -2,7 +2,7 @@
 // @name         Endstep 中文汉化
 // @name:en      Endstep Chinese Localization
 // @namespace    https://endstep.cc/
-// @version      1.2.17
+// @version      1.2.18
 // @description  将 endstep.cc 的主要界面与卡牌名称译为简体中文，卡牌规则文本实时取自 mtgch。
 // @author       Endstep 中文汉化
 // @match        https://endstep.cc/*
@@ -1198,6 +1198,12 @@
   var PROMPT_SHELL_TITLE_SELECTOR = ".pk-title";
   var PROMPT_SHELL_BODY_SELECTOR = ".pk-question";
   var QUESTION_SOURCE_SELECTOR = ".pk-source";
+  var DAMAGE_PANEL_SELECTOR = '[data-testid="damage-panel"]';
+  var DAMAGE_ROW_SELECTOR = ".bp-dmg-row";
+  var DAMAGE_ROW_KEYS_SELECTOR = ".bp-dmg-row-keys";
+  var DOCK_CAPTION_SELECTOR = '[data-testid="dock-caption"]';
+  var DOCK_CAPTION_SOURCE_SELECTOR = '[data-testid="dock-caption-source"]';
+  var DOCK_CAPTION_TEXT_SELECTOR = '[data-testid="dock-caption-text"]';
   var ABILITY_MENU_SELECTOR = '[role="menu"][aria-label^="Abilities for "]';
   var ABILITY_MENU_ROW_SELECTOR = ".at-card-row";
   var ABILITY_MENU_DESCRIPTION_SELECTOR = ".at-card-clamp";
@@ -1207,7 +1213,7 @@
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_TITLE_SELECTOR} > [role="button"]`,
     `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`
   ].join(", ");
-  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
+  var STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}, ${DAMAGE_PANEL_SELECTOR}, ${DOCK_CAPTION_SELECTOR}`;
   var CARD_SEARCH_INPUT_SELECTOR = ".es-cn-input, #commander-search-input";
   var CARD_SEARCH_SELECTORS = {
     combo: ".es-cn",
@@ -3081,6 +3087,50 @@ h3 {
     }
     return null;
   }
+  var DAMAGE_ASSIGNMENT_CLAUSES_ZH = /* @__PURE__ */ new Map([
+    ["divide it among the blockers", "在阻挡者之间分配伤害"],
+    ["divide it among the blockers and the defending player", "在阻挡者与防御牌手之间分配伤害"],
+    ["divide it among the blockers and the defending planeswalker", "在阻挡者与防御鹏洛客之间分配伤害"],
+    [
+      "assign lethal to each before it tramples over",
+      "必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手"
+    ],
+    [
+      "assign lethal to each blocker before it tramples over",
+      "必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手"
+    ],
+    [
+      "assign lethal to the blocker before it tramples over",
+      "必须先为该阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手"
+    ],
+    [
+      "assign lethal to the blocker before it can trample over",
+      "必须先为该阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手"
+    ],
+    ["assign the excess to the defending player", "将溢出伤害分配给防御牌手"],
+    ["assign the excess damage to the defending player", "将溢出伤害分配给防御牌手"],
+    ["assign the remaining damage to the defending player", "将剩余伤害分配给防御牌手"],
+    ["assign the rest of the damage to the defending player", "将剩余伤害分配给防御牌手"],
+    ["assign the rest to the defending player", "将剩余伤害分配给防御牌手"]
+  ]);
+  function translateDamageDescription(value, message, {
+    sourceName = ""
+  } = {}) {
+    if (!value || value.status !== "ok" || !value.record || !value.record.hasZh) return null;
+    const text = normalizePrompt(message).replace(/[\u2013\u2014\u2212]/g, "-");
+    if (!text) return null;
+    const record = value.record;
+    const faces = value.faceIndex === null || value.faceIndex === void 0 ? record.faces ?? [] : [record.faces[value.faceIndex]].filter(Boolean);
+    const name = promptCardName(value, faces, sourceName);
+    if (!name) return null;
+    const match = /^(.+?) deals (\d+) damage - (.+)$/i.exec(text);
+    if (!match || labelKey(match[1]) !== labelKey(name.en)) return null;
+    const clauses = match[3].replace(/[.。]\s*$/, "").split(/\s*;\s*/).map((clause) => clause.replace(/\s+/g, " ").trim().toLowerCase());
+    if (clauses.length === 0) return null;
+    const translated = clauses.map((clause) => DAMAGE_ASSIGNMENT_CLAUSES_ZH.get(clause));
+    if (translated.some((clause) => !clause)) return null;
+    return `${name.zh}造成${match[2]}点伤害——${translated.join("；")}。`;
+  }
   function splitAbilitySymbols(text) {
     const segments = [];
     const tokens = [];
@@ -3116,6 +3166,77 @@ h3 {
     const label = String(root.getAttribute("aria-label") ?? "").trim();
     const match = /^Abilities for\s+(.+)$/i.exec(label);
     return match ? match[1].trim() : "";
+  }
+  function damagePanelTitleElement(root) {
+    const ids = String(root.getAttribute("aria-labelledby") ?? "").trim().split(/\s+/).filter(Boolean);
+    if (ids.length === 0) return null;
+    for (const element3 of root.querySelectorAll("[id]")) {
+      if (ids.includes(element3.id)) return element3;
+    }
+    return null;
+  }
+  function damagePanelMessageElement(root) {
+    const title = damagePanelTitleElement(root);
+    const sibling = title?.nextElementSibling;
+    if (sibling?.tagName === "P") return sibling;
+    return root.querySelector(".bp-dmg-head p");
+  }
+  function damageRowNameElement(row) {
+    const controls = row.querySelector(DAMAGE_ROW_KEYS_SELECTOR);
+    const label = controls?.previousElementSibling;
+    const name = label?.firstElementChild;
+    return name?.tagName === "SPAN" ? name : null;
+  }
+  function damageRowLabelTranslation(label, originalName, displayName) {
+    const englishName = String(originalName ?? "").replace(/\s+/g, " ").trim();
+    if (!englishName) return null;
+    const statusPrefix = `${englishName}: `;
+    if (label.startsWith(statusPrefix)) {
+      const status = label.slice(statusPrefix.length);
+      if (status === "locked until every blocker has lethal damage") {
+        return `${displayName}：须先为所有阻挡者分配致命伤害`;
+      }
+      const lethal = /^(\d+) of (\d+) lethal$/.exec(status);
+      if (lethal) return `${displayName}：已分配 ${lethal[1]} 点，致命伤害需 ${lethal[2]} 点`;
+      const amount = /^(\d+)$/.exec(status);
+      if (amount) return `${displayName}：已分配 ${amount[1]} 点`;
+      return null;
+    }
+    const controls = /* @__PURE__ */ new Map([
+      [`Remove 1 damage from ${englishName}`, `从${displayName}移除 1 点伤害`],
+      [`Assign 1 damage to ${englishName}`, `向${displayName}分配 1 点伤害`],
+      [`Damage to ${englishName}`, `分配给${displayName}的伤害`],
+      [`Assign lethal to ${englishName}`, `向${displayName}分配致命伤害`],
+      [`Assign all to ${englishName}`, `将剩余伤害全部分配给${displayName}`]
+    ]);
+    return controls.get(label) ?? null;
+  }
+  function dockCaptionSourceName(text) {
+    const normalized = String(text ?? "").replace(/[\u2013\u2014\u2212]/g, "-");
+    const match = /^(.+?) deals \d+ damage - /i.exec(normalized);
+    return match ? cleanDisplayName2(match[1]) : null;
+  }
+  function dockCaptionSourceState(element3) {
+    const nodes = [];
+    for (const child of element3.childNodes) {
+      if (child.nodeType === 3) {
+        if ((child.nodeValue ?? "").trim() !== "") nodes.push(child);
+        continue;
+      }
+      if (child.nodeType === 1 && (child.textContent ?? "").trim() !== "") return null;
+    }
+    const node = nodes[0];
+    if (!node) return null;
+    const originalText = node.nodeValue ?? "";
+    const suffixMatch = /(\s*[·•]\s*)$/.exec(originalText);
+    const inlineSuffix = suffixMatch ? suffixMatch[1] : "";
+    return {
+      node,
+      originalText,
+      rawName: originalText.slice(0, originalText.length - inlineSuffix.length),
+      inlineSuffix,
+      appliedText: null
+    };
   }
   function abilityLineKey(value) {
     return String(value ?? "").replace(/[\u2013\u2014\u2212]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
@@ -3429,6 +3550,9 @@ h3 {
         for (const binding of this.bindings.values()) {
           this.#restoreName(binding);
           this.#restoreBodyNames(binding);
+          this.#restoreDamageNames(binding);
+          this.#restoreDamageRowLabels(binding);
+          this.#restoreDockSource(binding);
         }
         return;
       }
@@ -3440,7 +3564,11 @@ h3 {
       if (this.translateText === enabled) return;
       this.translateText = enabled;
       if (!enabled) {
-        for (const binding of this.bindings.values()) this.#restoreBodyText(binding);
+        for (const binding of this.bindings.values()) {
+          this.#restoreDockMessages(binding);
+          this.#restoreDamageRowLabels(binding);
+          this.#restoreBodyText(binding);
+        }
         return;
       }
       if (!this.started) return;
@@ -3450,6 +3578,9 @@ h3 {
       for (const binding of this.bindings.values()) {
         this.#restoreName(binding);
         this.#restoreBody(binding);
+        this.#restoreDamageNames(binding);
+        this.#restoreDamageRowLabels(binding);
+        this.#restoreDockCaption(binding);
       }
     }
     #restoreName(binding) {
@@ -3478,6 +3609,54 @@ h3 {
     #restoreBodyNames(binding) {
       this.#restoreBodyEntries(binding, (entry) => entry.kind === "name");
     }
+    #restoreDamageRow(state) {
+      if (!state?.node || state.appliedText === null) return;
+      if (state.node.nodeValue === state.appliedText) {
+        state.node.nodeValue = state.originalName;
+      }
+      state.appliedText = null;
+    }
+    #restoreDamageLabel(state) {
+      if (!state?.element || state.applied === null) return;
+      if (state.element.getAttribute("aria-label") === state.applied) {
+        state.element.setAttribute("aria-label", state.original);
+      }
+      state.applied = null;
+    }
+    #restoreDamageNames(binding) {
+      for (const state of binding.damageRows?.values() ?? []) {
+        this.#restoreDamageRow(state);
+      }
+    }
+    #restoreDamageRowLabels(binding) {
+      for (const state of binding.damageRowLabels?.values() ?? []) {
+        this.#restoreDamageLabel(state);
+      }
+    }
+    #restoreDockSource(binding) {
+      const state = binding.dockSource;
+      if (!state || state.appliedText === null) return;
+      if (state.node.isConnected && state.node.nodeValue === state.appliedText) {
+        state.node.nodeValue = state.originalText;
+      }
+      state.appliedText = null;
+    }
+    #restoreDockMessage(state) {
+      if (!state?.node || state.appliedText === null) return;
+      if (state.node.isConnected && state.node.nodeValue === state.appliedText) {
+        state.node.nodeValue = state.originalText;
+      }
+      state.appliedText = null;
+    }
+    #restoreDockMessages(binding) {
+      for (const state of binding.dockMessages?.values() ?? []) {
+        this.#restoreDockMessage(state);
+      }
+    }
+    #restoreDockCaption(binding) {
+      this.#restoreDockSource(binding);
+      this.#restoreDockMessages(binding);
+    }
     #restoreBodyEntries(binding, matches) {
       if (!binding.bodyEntries || !binding.bodyApplied) return;
       for (const entry of binding.bodyEntries) {
@@ -3497,6 +3676,8 @@ h3 {
       const promptShell = root.matches(PROMPT_SHELL_SELECTOR);
       const abilityMenu = root.matches(ABILITY_MENU_SELECTOR);
       const abilityTooltip = root.matches(ABILITY_TOOLTIP_SELECTOR);
+      const damagePanel = root.matches(DAMAGE_PANEL_SELECTOR);
+      const dockCaption = root.matches(DOCK_CAPTION_SELECTOR);
       let binding = this.bindings.get(root);
       if (!binding) {
         binding = {
@@ -3506,7 +3687,9 @@ h3 {
           questionSurface,
           promptShell,
           abilityMenu,
-          abilityTooltip
+          abilityTooltip,
+          damagePanel,
+          dockCaption
         };
         this.bindings.set(root, binding);
       }
@@ -3518,10 +3701,16 @@ h3 {
         this.#processAbilityMenu(binding, root);
         return;
       }
+      if (dockCaption) {
+        this.#processDockCaption(binding, root);
+        this.#ensureValue(binding);
+        return;
+      }
       if (spellDescription) this.#syncSpellName(binding, root);
       else this.#syncName(binding, root);
       this.#syncBody(binding, root);
       this.#syncSources(binding, root);
+      if (damagePanel) this.#syncDamageRows(binding, root);
       this.#ensureValue(binding);
     }
     #processAbilityMenu(binding, root) {
@@ -3770,7 +3959,7 @@ h3 {
       binding.key = sourceName ? normalizeName(sourceName) : null;
     }
     #syncName(binding, root) {
-      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : binding.questionSurface ? promptNameElement(root) : binding.promptShell ? root.querySelector(PROMPT_SHELL_TITLE_SELECTOR) : abilityNameElement(root);
+      const nameElement = binding.questionPanel ? root.querySelector(QUESTION_TITLE_SELECTOR) : binding.questionSurface ? promptNameElement(root) : binding.promptShell ? root.querySelector(PROMPT_SHELL_TITLE_SELECTOR) : binding.damagePanel ? damagePanelTitleElement(root) : abilityNameElement(root);
       const nameNode = nameElement ? directNameTextNode(nameElement) : null;
       if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
         binding.nameElement = nameElement;
@@ -3790,7 +3979,7 @@ h3 {
       binding.key = binding.nameOriginalName ? normalizeName(binding.nameOriginalName) : null;
     }
     #syncBody(binding, root) {
-      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.questionSurface ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR) : binding.promptShell ? root.querySelector(PROMPT_SHELL_BODY_SELECTOR) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+      const body = binding.questionPanel ? root.querySelector(QUESTION_BODY_SELECTOR) : binding.questionSurface ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR) : binding.promptShell ? root.querySelector(PROMPT_SHELL_BODY_SELECTOR) : binding.damagePanel ? damagePanelMessageElement(root) : binding.spellDescription ? root : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
       const collected = body ? binding.questionSurface ? collectPromptBody(body) : collectBody(body) : null;
       if (!body || !collected) {
         binding.body = null;
@@ -3822,6 +4011,114 @@ h3 {
       binding.titleOriginal = body.hasAttribute("title") ? body.getAttribute("title") : null;
       binding.titleApplied = null;
     }
+    #syncDamageRows(binding, root) {
+      const rows = binding.damageRows ?? /* @__PURE__ */ new Map();
+      binding.damageRows = rows;
+      const seen = /* @__PURE__ */ new Set();
+      for (const row of root.querySelectorAll(DAMAGE_ROW_SELECTOR)) {
+        if (seen.has(row)) continue;
+        seen.add(row);
+        const nameElement = damageRowNameElement(row);
+        const node = nameElement ? directNameTextNode(nameElement) : null;
+        if (!node) continue;
+        let state = rows.get(row);
+        const current = node.nodeValue ?? "";
+        if (state && (state.node !== node || current !== state.originalName && current !== state.appliedText)) {
+          this.#restoreDamageRow(state);
+          state = null;
+        }
+        if (!state) {
+          const name = cleanDisplayName2(current);
+          state = {
+            node,
+            originalName: current,
+            appliedText: null,
+            key: name ? normalizeName(name) : null
+          };
+          rows.set(row, state);
+        }
+        if (state.key) this.#request(cleanDisplayName2(state.originalName));
+      }
+      for (const [row, state] of rows) {
+        if (!row.isConnected || !seen.has(row)) {
+          this.#restoreDamageRow(state);
+          rows.delete(row);
+        }
+      }
+    }
+    #processDockCaption(binding, root) {
+      const sourceElement = root.querySelector(DOCK_CAPTION_SOURCE_SELECTOR);
+      if (sourceElement) {
+        const fresh = dockCaptionSourceState(sourceElement);
+        if (fresh) {
+          let state = binding.dockSource;
+          const current = fresh.node.nodeValue ?? "";
+          if (state && (state.node !== fresh.node || current !== state.originalText && current !== state.appliedText)) {
+            this.#restoreDockSource(binding);
+            state = null;
+          }
+          if (!state) {
+            state = fresh;
+            binding.dockSource = state;
+          }
+        } else if (binding.dockSource) {
+          this.#restoreDockSource(binding);
+          binding.dockSource = null;
+        }
+      } else if (binding.dockSource) {
+        this.#restoreDockSource(binding);
+        binding.dockSource = null;
+      }
+      const states = binding.dockMessages ?? /* @__PURE__ */ new Map();
+      binding.dockMessages = states;
+      const seen = /* @__PURE__ */ new Set();
+      const messageElements = [root.querySelector(DOCK_CAPTION_TEXT_SELECTOR)];
+      for (const child of root.children) {
+        if (child.tagName === "SPAN" && child.classList.contains("sr-only")) {
+          messageElements.push(child);
+        }
+      }
+      let fromMessage = null;
+      let hasDamage = false;
+      for (const element3 of messageElements) {
+        if (!element3 || seen.has(element3)) continue;
+        seen.add(element3);
+        const node = directNameTextNode(element3);
+        if (!node) continue;
+        const current = node.nodeValue ?? "";
+        let state = states.get(element3);
+        if (state && (state.node !== node || current !== state.originalText && current !== state.appliedText)) {
+          this.#restoreDockMessage(state);
+          state = null;
+        }
+        if (!state) {
+          state = { node, originalText: current, appliedText: null };
+          states.set(element3, state);
+        }
+        const parsed = dockCaptionSourceName(state.originalText);
+        if (parsed) {
+          fromMessage ??= parsed;
+          hasDamage = true;
+        }
+      }
+      for (const [element3, state] of states) {
+        if (!element3.isConnected || !seen.has(element3)) {
+          this.#restoreDockMessage(state);
+          states.delete(element3);
+        }
+      }
+      const sourceName = (binding.dockSource && cleanDisplayName2(binding.dockSource.rawName)) ?? fromMessage;
+      if (!hasDamage || !sourceName) {
+        binding.dockActive = false;
+        binding.nameOriginalName = null;
+        binding.key = null;
+        this.#restoreDockCaption(binding);
+        return;
+      }
+      binding.dockActive = true;
+      binding.nameOriginalName = sourceName;
+      binding.key = normalizeName(sourceName);
+    }
     #ensureValue(binding) {
       if (!binding.key || !binding.nameOriginalName) return;
       if (!this.translateNames && !this.translateText) return;
@@ -3848,8 +4145,13 @@ h3 {
     }
     #applyKey(key, value) {
       for (const binding of this.bindings.values()) {
-        if (binding.key !== key || !binding.root.isConnected) continue;
-        this.#applyValue(binding, value);
+        if (!binding.root.isConnected) continue;
+        const target = binding.damagePanel && [...binding.damageRows?.values() ?? []].some((state) => state.key === key);
+        if (binding.key !== key && !target) continue;
+        this.#applyValue(
+          binding,
+          binding.damagePanel ? this.resolved.get(binding.key) : value
+        );
       }
     }
     #applyValue(binding, value) {
@@ -3857,9 +4159,129 @@ h3 {
         this.#applyAbilityMenu(binding, value);
         return;
       }
+      if (binding.dockCaption) {
+        this.#applyDockCaption(binding, value);
+        return;
+      }
+      if (binding.damagePanel) {
+        this.#applyName(binding, value);
+        this.#applyBody(binding, value);
+        this.#applyDamageRows(binding);
+        this.#applyDamageRowLabels(binding);
+        return;
+      }
       this.#applyName(binding, value);
       this.#applyBody(binding, value);
       this.#applySources(binding, value);
+    }
+    #applyDamageRows(binding) {
+      if (!binding.damageRows) return;
+      if (!this.translateNames) {
+        this.#restoreDamageNames(binding);
+        return;
+      }
+      for (const state of binding.damageRows.values()) {
+        if (!state.node.isConnected || !state.key) continue;
+        const current = state.node.nodeValue ?? "";
+        if (current !== state.originalName && current !== state.appliedText) continue;
+        const value = this.resolved.get(state.key);
+        const label = value?.status === "ok" ? translatedLabel(value) : null;
+        if (!label) {
+          this.#restoreDamageRow(state);
+          continue;
+        }
+        const applied = replacePreservingWhitespace(state.originalName, label);
+        if (current !== applied) state.node.nodeValue = applied;
+        state.appliedText = applied;
+      }
+    }
+    #applyDamageRowLabels(binding) {
+      const labels = binding.damageRowLabels ?? /* @__PURE__ */ new Map();
+      binding.damageRowLabels = labels;
+      if (!this.translateNames || !this.translateText) {
+        this.#restoreDamageRowLabels(binding);
+        return;
+      }
+      const seen = /* @__PURE__ */ new Set();
+      for (const [row, rowState] of binding.damageRows ?? []) {
+        const originalName = String(rowState.originalName ?? "").replace(/\s+/g, " ").trim();
+        if (!originalName) continue;
+        const value = rowState.key ? this.resolved.get(rowState.key) : null;
+        const zh = value?.status === "ok" ? translatedLabel(value) : null;
+        const displayName = zh ?? originalName;
+        for (const element3 of [row, ...row.querySelectorAll("[aria-label]")]) {
+          if (!element3.hasAttribute("aria-label") || seen.has(element3)) continue;
+          seen.add(element3);
+          const current = element3.getAttribute("aria-label") ?? "";
+          let state = labels.get(element3);
+          if (state && current !== state.original && current !== state.applied) {
+            state.original = current;
+            state.applied = null;
+          }
+          if (!state) {
+            state = { element: element3, original: current, applied: null };
+            labels.set(element3, state);
+          }
+          const translated = damageRowLabelTranslation(state.original, originalName, displayName);
+          if (!translated) {
+            this.#restoreDamageLabel(state);
+            labels.delete(element3);
+            seen.delete(element3);
+            continue;
+          }
+          if (current !== translated) element3.setAttribute("aria-label", translated);
+          state.applied = translated;
+        }
+      }
+      for (const [element3, state] of labels) {
+        if (!element3.isConnected || !seen.has(element3)) {
+          this.#restoreDamageLabel(state);
+          labels.delete(element3);
+        }
+      }
+    }
+    #applyDockCaption(binding, value) {
+      if (!binding.dockActive) {
+        this.#restoreDockCaption(binding);
+        return;
+      }
+      const ok = value?.status === "ok";
+      if (binding.dockSource) {
+        if (!this.translateNames) {
+          this.#restoreDockSource(binding);
+        } else {
+          const label = ok ? translatedLabel(value) : null;
+          if (!label) {
+            this.#restoreDockSource(binding);
+          } else {
+            const state = binding.dockSource;
+            const current = state.node.nodeValue ?? "";
+            if (current === state.originalText || current === state.appliedText) {
+              const applied = `${replacePreservingWhitespace(state.rawName, label)}${state.inlineSuffix}`;
+              if (current !== applied) state.node.nodeValue = applied;
+              state.appliedText = applied;
+            }
+          }
+        }
+      }
+      for (const state of binding.dockMessages.values()) {
+        if (!state.node.isConnected) continue;
+        if (!this.translateText) {
+          this.#restoreDockMessage(state);
+          continue;
+        }
+        const current = state.node.nodeValue ?? "";
+        if (current !== state.originalText && current !== state.appliedText) continue;
+        const translated = ok ? translateDamageDescription(value, state.originalText, {
+          sourceName: binding.nameOriginalName ?? ""
+        }) : null;
+        if (!translated) {
+          this.#restoreDockMessage(state);
+          continue;
+        }
+        if (current !== translated) state.node.nodeValue = translated;
+        state.appliedText = translated;
+      }
     }
     #applyName(binding, value) {
       if (!this.translateNames || !binding.nameNode?.isConnected) return;
@@ -3887,6 +4309,9 @@ h3 {
       const sourceName = binding.nameOriginalName ?? "";
       let translated = null;
       if (value?.status === "ok") {
+        if (binding.damagePanel) {
+          translated = translateDamageDescription(value, binding.bodyOriginalText, { sourceName });
+        }
         if (binding.questionPanel || binding.questionSurface || binding.promptShell) {
           translated = translatePromptText(value, binding.bodyOriginalText, { sourceName });
           if (!translated) {
@@ -5305,6 +5730,92 @@ h3 {
     { en: "Disable auto-yields", zh: "停用自动让过", where: GAME },
     { en: "Pass", zh: "让过", where: GAME },
     { en: "Waiting on you", zh: "正在等待你操作", where: GAME },
+    { en: "You have", zh: "你还有", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "to act", zh: "可以行动", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "to act.", zh: "可以行动。", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "to return", zh: "可以返回", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "to return.", zh: "可以返回。", where: '[data-testid="idle-timeout-banner"]' },
+    { en: ".", zh: "。", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "Last call", zh: "最后提醒", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "You are away", zh: "你已离席", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "Stepped away", zh: "已离席", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "Still deciding", zh: "仍在决策", where: '[data-testid="idle-timeout-banner"]' },
+    { en: "Are you still there?", zh: "你还在吗？", where: '[data-testid="idle-timeout-banner"]' },
+    {
+      en: "Come back before the timer ends or you forfeit the match.",
+      zh: "请在计时结束前回来，否则你将因超时被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Act before the timer ends or you forfeit the match.",
+      zh: "请在计时结束前行动，否则你将因超时被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "If the timer ends, they forfeit the match.",
+      zh: "若计时结束，该牌手将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "If the timer ends, they forfeit automatically.",
+      zh: "若计时结束，该牌手将被自动判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Take an action or you forfeit the match.",
+      zh: "请采取行动，否则你将因超时被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Come back to the game or you forfeit the match.",
+      zh: "请回到游戏，否则你将因超时被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "That player has",
+      zh: "该牌手还有",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Your opponent has",
+      zh: "你的对手还有",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "That player stepped away. They forfeit if the timer ends.",
+      zh: "该牌手已离席。若计时结束，该牌手将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Your opponent stepped away. They forfeit if the timer ends.",
+      zh: "你的对手已离席。若计时结束，该牌手将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Waiting for That player to act. They forfeit if the timer ends.",
+      zh: "正在等待该牌手行动。若计时结束，该牌手将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Waiting for Your opponent to act. They forfeit if the timer ends.",
+      zh: "正在等待你的对手行动。若计时结束，该牌手将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Act now or you forfeit the match.",
+      zh: "请立即行动，否则你将因超时被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "That player must act now or forfeit the match.",
+      zh: "该牌手必须立即行动，否则将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      en: "Your opponent must act now or forfeit the match.",
+      zh: "你的对手必须立即行动，否则将被判负。",
+      where: '[data-testid="idle-timeout-banner"]'
+    },
     { en: "ALPHA STRIKE", zh: "全体攻击" },
     { en: "ATTACKING", zh: "正在攻击" },
     { en: "attacking", zh: "正在攻击" },
@@ -5695,7 +6206,23 @@ h3 {
     { en: "Modifier semantics — held, not pressed.", zh: "修饰键语义——按住，而不是按下。" },
     { en: "Toggle hold priority", zh: "切换保持优先权" },
     { en: "Modifier semantics.", zh: "修饰键语义。" },
+    { en: "Assign damage", zh: "分配伤害" },
+    { en: "Drag to move · Home puts it back", zh: "拖动以移动 · 按 Home 复位" },
+    {
+      en: "Move this panel (arrow keys; Home puts it back over the hand)",
+      zh: "移动此面板（方向键；按 Home 将其放回手牌上方）"
+    },
+    {
+      en: "Resize this panel (arrow keys; Home gives back its size)",
+      zh: "调整此面板大小（方向键；按 Home 恢复原大小）"
+    },
+    { en: "Assign lethal", zh: "分配致命伤害" },
+    { en: "Put all that is left here", zh: "将剩余伤害全部分配到这里" },
+    { en: "after blockers", zh: "阻挡者之后", where: '[data-testid="damage-panel"]' },
+    { en: "left of", zh: "/", where: '[data-testid="damage-panel"]' },
+    { en: "of", zh: "/", where: '[data-testid="damage-pool"]' },
     { en: "Reset damage assignment", zh: "重置伤害分配" },
+    { en: "Confirm damage assignment", zh: "确认伤害分配" },
     { en: "Scoped to the damage-assignment panel (Space or Enter confirms the split).", zh: "仅在伤害分配面板中生效（空格或 Enter 确认分配）。" },
     { en: "Confirm or pass (legacy)", zh: "确认或让过（旧版）" },
     { en: "Forge desktop muscle-memory alias.", zh: "Forge 桌面版的习惯键位别名。" },
@@ -8000,6 +8527,59 @@ h3 {
     {
       re: /^(\d+) attacking$/,
       zh: (match) => `${match[1]} 个正在攻击`
+    },
+    {
+      re: /^(.+) has$/,
+      zh: (match) => `${match[1]} 还有`,
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^(.+) stepped away\. They forfeit if the timer ends\.$/,
+      zh: (match) => `${match[1]}已离席。若计时结束，该牌手将被判负。`,
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^Waiting for (.+) to act\. They forfeit if the timer ends\.$/,
+      zh: (match) => `正在等待${match[1]}行动。若计时结束，该牌手将被判负。`,
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^(.+) must act now or forfeit the match\.$/,
+      zh: (match) => `${match[1]}必须立即行动，否则将被判负。`,
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^You have (\d+:\d+) left (to act|to return) before forfeiting the match$/,
+      zh: (match) => `你还有 ${match[1]} ${match[2] === "to act" ? "可以行动" : "可以返回"}，否则将因超时被判负。`,
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^(.+?) has (\d+:\d+) left (to act|to return) before forfeiting the match$/,
+      zh: (match) => {
+        const subject = match[1] === "That player" ? "该牌手" : match[1] === "Your opponent" ? "你的对手" : match[1];
+        return `${subject} 还有 ${match[2]} ${match[3] === "to act" ? "可以行动" : "可以返回"}，否则将因超时被判负。`;
+      },
+      where: '[data-testid="idle-timeout-banner"]'
+    },
+    {
+      re: /^All damage assigned\. Ready to confirm\.$/,
+      zh: () => "所有伤害已分配，可以确认。",
+      where: '[data-testid="damage-panel"]'
+    },
+    {
+      re: /^(\d+) of (\d+) damage left to assign\.$/,
+      zh: (match) => `还需分配 ${match[1]} 点伤害，共 ${match[2]} 点。`,
+      where: '[data-testid="damage-panel"]'
+    },
+    {
+      re: /^All assigned\. Ready to confirm\.$/,
+      zh: () => "所有伤害已分配，可以确认。",
+      where: '[data-testid="damage-panel"]'
+    },
+    {
+      re: /^(\d+) of (\d+) left to assign\.$/,
+      zh: (match) => `还需分配 ${match[1]} 点，共 ${match[2]} 点。`,
+      where: '[data-testid="damage-panel"]'
     }
   ];
   var UI_RULES = rules;

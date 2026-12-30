@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   translateAbilitySegments,
   translateAbilityText,
+  translateDamageDescription,
   translatePromptTemplate,
   translatePromptText,
 } from '../src/cards/ability-text.js';
@@ -22,10 +23,13 @@ import {
   lightningBolt,
   llanowarElves,
   momirAvatar,
+  nissaResurgentAnimist,
+  primevalTitan,
   sealOfFire,
   selvalaHeartOfTheWilds,
   slimefootAndSquee,
   solemnSimulacrum,
+  sowingMycospawn,
   sylvanLibrary,
   tymnaTheWeaver,
 } from './fixtures.js';
@@ -305,5 +309,59 @@ test('modal spell mode descriptions match Oracle bullet lines with substituted t
       { sourceName: archdruidsCharm.name },
     ),
     '高位德鲁伊护符 - 在目标由你操控的生物上放置一个+1/+1指示物。它对目标不由你操控的生物造成伤害，其数量等同于前者的力量。',
+  );
+});
+
+test('combat damage-assignment explanations keep the live card name and amount', () => {
+  assert.equal(
+    translateDamageDescription(
+      okValue(primevalTitan),
+      'Primeval Titan deals 33 damage — divide it among the blockers; assign lethal to each before it tramples over.',
+      { sourceName: primevalTitan.name },
+    ),
+    '太古泰坦造成33点伤害——在阻挡者之间分配伤害；必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手。',
+  );
+  assert.equal(
+    translateDamageDescription(
+      okValue(nissaResurgentAnimist),
+      'Nissa, Resurgent Animist deals 7 damage — assign lethal to the blocker before it tramples over.',
+      { sourceName: nissaResurgentAnimist.name },
+    ),
+    '复生物灵师妮莎造成7点伤害——必须先为该阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手。',
+  );
+  assert.equal(
+    translateDamageDescription(
+      okValue(sowingMycospawn),
+      'Sowing Mycospawn deals 4 damage — divide it among the blockers.',
+      { sourceName: sowingMycospawn.name },
+    ),
+    '茂生孽菌体造成4点伤害——在阻挡者之间分配伤害。',
+  );
+});
+
+test('unknown damage-assignment wording or a mismatched source stays English', () => {
+  assert.equal(
+    translateDamageDescription(
+      okValue(primevalTitan),
+      'Primeval Titan deals 33 damage — arrange the damage as you like.',
+      { sourceName: primevalTitan.name },
+    ),
+    null,
+  );
+  assert.equal(
+    translateDamageDescription(
+      okValue(primevalTitan),
+      'Primeval Titan deals 33 damage — divide it among the defenders; the rest is yours.',
+      { sourceName: primevalTitan.name },
+    ),
+    null,
+  );
+  assert.equal(
+    translateDamageDescription(
+      okValue(primevalTitan),
+      'Sowing Mycospawn deals 33 damage — divide it among the blockers; assign lethal to each before it tramples over.',
+      { sourceName: primevalTitan.name },
+    ),
+    null,
   );
 });

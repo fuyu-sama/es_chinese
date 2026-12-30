@@ -73,6 +73,19 @@ export const PROMPT_SHELL_BODY_SELECTOR = '.pk-question';
 export const QUESTION_SOURCE_SELECTOR = '.pk-source';
 
 /**
+ * The combat damage-assignment panel is a floating `bp-dmg` surface rather
+ * than a decision-surface sidebar. Its source name and rules explanation live
+ * in the header, and each recipient name is plain text in a damage row.
+ */
+export const DAMAGE_PANEL_SELECTOR = '[data-testid="damage-panel"]';
+export const DAMAGE_ROW_SELECTOR = '.bp-dmg-row';
+export const DAMAGE_ROW_KEYS_SELECTOR = '.bp-dmg-row-keys';
+/** The phone decision dock repeats the active prompt above the hand. */
+export const DOCK_CAPTION_SELECTOR = '[data-testid="dock-caption"]';
+export const DOCK_CAPTION_SOURCE_SELECTOR = '[data-testid="dock-caption-source"]';
+export const DOCK_CAPTION_TEXT_SELECTOR = '[data-testid="dock-caption-text"]';
+
+/**
  * Ability selection menus (for example planeswalker loyalty abilities) render
  * each rules line inside an `.at-card-clamp`. The menu's accessible name is
  * the only place that identifies the source card.
@@ -88,7 +101,7 @@ export const CARD_NAME_SKIP_SELECTOR = [
   `${QUESTION_SURFACE_SELECTOR} ${QUESTION_SURFACE_BODY_SELECTOR} ${QUESTION_SURFACE_NAME_SELECTOR}`,
 ].join(', ');
 
-export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}`;
+export const STACK_INLINE_SELECTOR = `${STACK_ABILITY_ROOT_SELECTOR}, ${STACK_SPELL_DESCRIPTION_SELECTOR}, ${QUESTION_PANEL_SELECTOR}, ${QUESTION_SURFACE_SELECTOR}, ${PROMPT_SHELL_SELECTOR}, ${ABILITY_MENU_SELECTOR}, ${ABILITY_TOOLTIP_SELECTOR}, ${DAMAGE_PANEL_SELECTOR}, ${DOCK_CAPTION_SELECTOR}`;
 
 /**
  * Card-library lookup controls. The deck editor's add-card field and its

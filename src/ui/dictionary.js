@@ -931,6 +931,92 @@ const rules = [
   { en: "Disable auto-yields", zh: "停用自动让过", where: GAME },
   { en: "Pass", zh: "让过", where: GAME },
   { en: "Waiting on you", zh: "正在等待你操作", where: GAME },
+  { en: "You have", zh: "你还有", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "to act", zh: "可以行动", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "to act.", zh: "可以行动。", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "to return", zh: "可以返回", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "to return.", zh: "可以返回。", where: '[data-testid="idle-timeout-banner"]' },
+  { en: ".", zh: "。", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "Last call", zh: "最后提醒", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "You are away", zh: "你已离席", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "Stepped away", zh: "已离席", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "Still deciding", zh: "仍在决策", where: '[data-testid="idle-timeout-banner"]' },
+  { en: "Are you still there?", zh: "你还在吗？", where: '[data-testid="idle-timeout-banner"]' },
+  {
+    en: "Come back before the timer ends or you forfeit the match.",
+    zh: "请在计时结束前回来，否则你将因超时被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Act before the timer ends or you forfeit the match.",
+    zh: "请在计时结束前行动，否则你将因超时被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "If the timer ends, they forfeit the match.",
+    zh: "若计时结束，该牌手将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "If the timer ends, they forfeit automatically.",
+    zh: "若计时结束，该牌手将被自动判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Take an action or you forfeit the match.",
+    zh: "请采取行动，否则你将因超时被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Come back to the game or you forfeit the match.",
+    zh: "请回到游戏，否则你将因超时被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "That player has",
+    zh: "该牌手还有",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Your opponent has",
+    zh: "你的对手还有",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "That player stepped away. They forfeit if the timer ends.",
+    zh: "该牌手已离席。若计时结束，该牌手将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Your opponent stepped away. They forfeit if the timer ends.",
+    zh: "你的对手已离席。若计时结束，该牌手将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Waiting for That player to act. They forfeit if the timer ends.",
+    zh: "正在等待该牌手行动。若计时结束，该牌手将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Waiting for Your opponent to act. They forfeit if the timer ends.",
+    zh: "正在等待你的对手行动。若计时结束，该牌手将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Act now or you forfeit the match.",
+    zh: "请立即行动，否则你将因超时被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "That player must act now or forfeit the match.",
+    zh: "该牌手必须立即行动，否则将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    en: "Your opponent must act now or forfeit the match.",
+    zh: "你的对手必须立即行动，否则将被判负。",
+    where: '[data-testid="idle-timeout-banner"]',
+  },
   { en: "ALPHA STRIKE", zh: "全体攻击" },
   { en: "ATTACKING", zh: "正在攻击" },
   { en: "attacking", zh: "正在攻击" },
@@ -1330,7 +1416,23 @@ const rules = [
   { en: "Modifier semantics — held, not pressed.", zh: "修饰键语义——按住，而不是按下。" },
   { en: "Toggle hold priority", zh: "切换保持优先权" },
   { en: "Modifier semantics.", zh: "修饰键语义。" },
+  { en: "Assign damage", zh: "分配伤害" },
+  { en: "Drag to move · Home puts it back", zh: "拖动以移动 · 按 Home 复位" },
+  {
+    en: "Move this panel (arrow keys; Home puts it back over the hand)",
+    zh: "移动此面板（方向键；按 Home 将其放回手牌上方）",
+  },
+  {
+    en: "Resize this panel (arrow keys; Home gives back its size)",
+    zh: "调整此面板大小（方向键；按 Home 恢复原大小）",
+  },
+  { en: "Assign lethal", zh: "分配致命伤害" },
+  { en: "Put all that is left here", zh: "将剩余伤害全部分配到这里" },
+  { en: "after blockers", zh: "阻挡者之后", where: '[data-testid="damage-panel"]' },
+  { en: "left of", zh: "/", where: '[data-testid="damage-panel"]' },
+  { en: "of", zh: "/", where: '[data-testid="damage-pool"]' },
   { en: "Reset damage assignment", zh: "重置伤害分配" },
+  { en: "Confirm damage assignment", zh: "确认伤害分配" },
   { en: "Scoped to the damage-assignment panel (Space or Enter confirms the split).", zh: "仅在伤害分配面板中生效（空格或 Enter 确认分配）。" },
   { en: "Confirm or pass (legacy)", zh: "确认或让过（旧版）" },
   { en: "Forge desktop muscle-memory alias.", zh: "Forge 桌面版的习惯键位别名。" },
@@ -3672,6 +3774,63 @@ const rules = [
   {
     re: /^(\d+) attacking$/,
     zh: (match) => `${match[1]} 个正在攻击`,
+  },
+  {
+    re: /^(.+) has$/,
+    zh: (match) => `${match[1]} 还有`,
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^(.+) stepped away\. They forfeit if the timer ends\.$/,
+    zh: (match) => `${match[1]}已离席。若计时结束，该牌手将被判负。`,
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^Waiting for (.+) to act\. They forfeit if the timer ends\.$/,
+    zh: (match) => `正在等待${match[1]}行动。若计时结束，该牌手将被判负。`,
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^(.+) must act now or forfeit the match\.$/,
+    zh: (match) => `${match[1]}必须立即行动，否则将被判负。`,
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^You have (\d+:\d+) left (to act|to return) before forfeiting the match$/,
+    zh: (match) => `你还有 ${match[1]} ${match[2] === 'to act' ? '可以行动' : '可以返回'}，否则将因超时被判负。`,
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^(.+?) has (\d+:\d+) left (to act|to return) before forfeiting the match$/,
+    zh: (match) => {
+      const subject = match[1] === 'That player'
+        ? '该牌手'
+        : match[1] === 'Your opponent'
+          ? '你的对手'
+          : match[1];
+      return `${subject} 还有 ${match[2]} ${match[3] === 'to act' ? '可以行动' : '可以返回'}，否则将因超时被判负。`;
+    },
+    where: '[data-testid="idle-timeout-banner"]',
+  },
+  {
+    re: /^All damage assigned\. Ready to confirm\.$/,
+    zh: () => '所有伤害已分配，可以确认。',
+    where: '[data-testid="damage-panel"]',
+  },
+  {
+    re: /^(\d+) of (\d+) damage left to assign\.$/,
+    zh: (match) => `还需分配 ${match[1]} 点伤害，共 ${match[2]} 点。`,
+    where: '[data-testid="damage-panel"]',
+  },
+  {
+    re: /^All assigned\. Ready to confirm\.$/,
+    zh: () => '所有伤害已分配，可以确认。',
+    where: '[data-testid="damage-panel"]',
+  },
+  {
+    re: /^(\d+) of (\d+) left to assign\.$/,
+    zh: (match) => `还需分配 ${match[1]} 点，共 ${match[2]} 点。`,
+    where: '[data-testid="damage-panel"]',
   },
 ];
 

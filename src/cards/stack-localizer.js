@@ -8,6 +8,7 @@ import {
   splitAbilitySymbols,
   translateAbilitySegments,
   translateAbilityText,
+  translateDamageDescription,
   translatePromptCardName,
   translatePromptTemplate,
   translatePromptText,
@@ -20,6 +21,12 @@ import {
   ABILITY_MENU_SELECTOR,
   ABILITY_TOOLTIP_SELECTOR,
   CARD_IMAGE_SELECTOR,
+  DAMAGE_PANEL_SELECTOR,
+  DAMAGE_ROW_KEYS_SELECTOR,
+  DAMAGE_ROW_SELECTOR,
+  DOCK_CAPTION_SELECTOR,
+  DOCK_CAPTION_SOURCE_SELECTOR,
+  DOCK_CAPTION_TEXT_SELECTOR,
   QUESTION_BODY_SELECTOR,
   QUESTION_PANEL_SELECTOR,
   QUESTION_SURFACE_BODY_SELECTOR,
@@ -60,6 +67,101 @@ function abilityMenuSourceName(root) {
   const label = String(root.getAttribute('aria-label') ?? '').trim();
   const match = /^Abilities for\s+(.+)$/i.exec(label);
   return match ? match[1].trim() : '';
+}
+
+/**
+ * The damage panel labels itself with the id of its source-name span. Use
+ * that relationship rather than Tailwind classes, which can change with the
+ * site's visual updates.
+ */
+function damagePanelTitleElement(root) {
+  const ids = String(root.getAttribute('aria-labelledby') ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (ids.length === 0) return null;
+  for (const element of root.querySelectorAll('[id]')) {
+    if (ids.includes(element.id)) return element;
+  }
+  return null;
+}
+
+function damagePanelMessageElement(root) {
+  const title = damagePanelTitleElement(root);
+  const sibling = title?.nextElementSibling;
+  if (sibling?.tagName === 'P') return sibling;
+  return root.querySelector('.bp-dmg-head p');
+}
+
+/**
+ * A damage row places the recipient label between the thumbnail and the
+ * controls. The recipient's own name is the first span in that label block;
+ * the second span, when present, is the lethal/after-blockers state.
+ */
+function damageRowNameElement(row) {
+  const controls = row.querySelector(DAMAGE_ROW_KEYS_SELECTOR);
+  const label = controls?.previousElementSibling;
+  const name = label?.firstElementChild;
+  return name?.tagName === 'SPAN' ? name : null;
+}
+
+function damageRowLabelTranslation(label, originalName, displayName) {
+  const englishName = String(originalName ?? '').replace(/\s+/g, ' ').trim();
+  if (!englishName) return null;
+  const statusPrefix = `${englishName}: `;
+  if (label.startsWith(statusPrefix)) {
+    const status = label.slice(statusPrefix.length);
+    if (status === 'locked until every blocker has lethal damage') {
+      return `${displayName}：须先为所有阻挡者分配致命伤害`;
+    }
+    const lethal = /^(\d+) of (\d+) lethal$/.exec(status);
+    if (lethal) return `${displayName}：已分配 ${lethal[1]} 点，致命伤害需 ${lethal[2]} 点`;
+    const amount = /^(\d+)$/.exec(status);
+    if (amount) return `${displayName}：已分配 ${amount[1]} 点`;
+    return null;
+  }
+  const controls = new Map([
+    [`Remove 1 damage from ${englishName}`, `从${displayName}移除 1 点伤害`],
+    [`Assign 1 damage to ${englishName}`, `向${displayName}分配 1 点伤害`],
+    [`Damage to ${englishName}`, `分配给${displayName}的伤害`],
+    [`Assign lethal to ${englishName}`, `向${displayName}分配致命伤害`],
+    [`Assign all to ${englishName}`, `将剩余伤害全部分配给${displayName}`],
+  ]);
+  return controls.get(label) ?? null;
+}
+
+function dockCaptionSourceName(text) {
+  const normalized = String(text ?? '').replace(/[\u2013\u2014\u2212]/g, '-');
+  const match = /^(.+?) deals \d+ damage - /i.exec(normalized);
+  return match ? cleanDisplayName(match[1]) : null;
+}
+
+/**
+ * The dock renders the source name and its ` · ` separator as separate React
+ * children. Read the name from the first text node and leave later text nodes
+ * untouched; older layouts can also place the separator in the same node.
+ */
+function dockCaptionSourceState(element) {
+  const nodes = [];
+  for (const child of element.childNodes) {
+    if (child.nodeType === 3) {
+      if ((child.nodeValue ?? '').trim() !== '') nodes.push(child);
+      continue;
+    }
+    if (child.nodeType === 1 && (child.textContent ?? '').trim() !== '') return null;
+  }
+  const node = nodes[0];
+  if (!node) return null;
+  const originalText = node.nodeValue ?? '';
+  const suffixMatch = /(\s*[·•]\s*)$/.exec(originalText);
+  const inlineSuffix = suffixMatch ? suffixMatch[1] : '';
+  return {
+    node,
+    originalText,
+    rawName: originalText.slice(0, originalText.length - inlineSuffix.length),
+    inlineSuffix,
+    appliedText: null,
+  };
 }
 
 function abilityLineKey(value) {
@@ -422,6 +524,9 @@ export class StackLocalizer {
       for (const binding of this.bindings.values()) {
         this.#restoreName(binding);
         this.#restoreBodyNames(binding);
+        this.#restoreDamageNames(binding);
+        this.#restoreDamageRowLabels(binding);
+        this.#restoreDockSource(binding);
       }
       return;
     }
@@ -434,7 +539,11 @@ export class StackLocalizer {
     if (this.translateText === enabled) return;
     this.translateText = enabled;
     if (!enabled) {
-      for (const binding of this.bindings.values()) this.#restoreBodyText(binding);
+      for (const binding of this.bindings.values()) {
+        this.#restoreDockMessages(binding);
+        this.#restoreDamageRowLabels(binding);
+        this.#restoreBodyText(binding);
+      }
       return;
     }
     if (!this.started) return;
@@ -445,6 +554,9 @@ export class StackLocalizer {
     for (const binding of this.bindings.values()) {
       this.#restoreName(binding);
       this.#restoreBody(binding);
+      this.#restoreDamageNames(binding);
+      this.#restoreDamageRowLabels(binding);
+      this.#restoreDockCaption(binding);
     }
   }
 
@@ -482,6 +594,62 @@ export class StackLocalizer {
     this.#restoreBodyEntries(binding, (entry) => entry.kind === 'name');
   }
 
+  #restoreDamageRow(state) {
+    if (!state?.node || state.appliedText === null) return;
+    if (state.node.nodeValue === state.appliedText) {
+      state.node.nodeValue = state.originalName;
+    }
+    state.appliedText = null;
+  }
+
+  #restoreDamageLabel(state) {
+    if (!state?.element || state.applied === null) return;
+    if (state.element.getAttribute('aria-label') === state.applied) {
+      state.element.setAttribute('aria-label', state.original);
+    }
+    state.applied = null;
+  }
+
+  #restoreDamageNames(binding) {
+    for (const state of binding.damageRows?.values() ?? []) {
+      this.#restoreDamageRow(state);
+    }
+  }
+
+  #restoreDamageRowLabels(binding) {
+    for (const state of binding.damageRowLabels?.values() ?? []) {
+      this.#restoreDamageLabel(state);
+    }
+  }
+
+  #restoreDockSource(binding) {
+    const state = binding.dockSource;
+    if (!state || state.appliedText === null) return;
+    if (state.node.isConnected && state.node.nodeValue === state.appliedText) {
+      state.node.nodeValue = state.originalText;
+    }
+    state.appliedText = null;
+  }
+
+  #restoreDockMessage(state) {
+    if (!state?.node || state.appliedText === null) return;
+    if (state.node.isConnected && state.node.nodeValue === state.appliedText) {
+      state.node.nodeValue = state.originalText;
+    }
+    state.appliedText = null;
+  }
+
+  #restoreDockMessages(binding) {
+    for (const state of binding.dockMessages?.values() ?? []) {
+      this.#restoreDockMessage(state);
+    }
+  }
+
+  #restoreDockCaption(binding) {
+    this.#restoreDockSource(binding);
+    this.#restoreDockMessages(binding);
+  }
+
   #restoreBodyEntries(binding, matches) {
     if (!binding.bodyEntries || !binding.bodyApplied) return;
     for (const entry of binding.bodyEntries) {
@@ -502,6 +670,8 @@ export class StackLocalizer {
     const promptShell = root.matches(PROMPT_SHELL_SELECTOR);
     const abilityMenu = root.matches(ABILITY_MENU_SELECTOR);
     const abilityTooltip = root.matches(ABILITY_TOOLTIP_SELECTOR);
+    const damagePanel = root.matches(DAMAGE_PANEL_SELECTOR);
+    const dockCaption = root.matches(DOCK_CAPTION_SELECTOR);
     let binding = this.bindings.get(root);
     if (!binding) {
       binding = {
@@ -512,6 +682,8 @@ export class StackLocalizer {
         promptShell,
         abilityMenu,
         abilityTooltip,
+        damagePanel,
+        dockCaption,
       };
       this.bindings.set(root, binding);
     }
@@ -523,10 +695,16 @@ export class StackLocalizer {
       this.#processAbilityMenu(binding, root);
       return;
     }
+    if (dockCaption) {
+      this.#processDockCaption(binding, root);
+      this.#ensureValue(binding);
+      return;
+    }
     if (spellDescription) this.#syncSpellName(binding, root);
     else this.#syncName(binding, root);
     this.#syncBody(binding, root);
     this.#syncSources(binding, root);
+    if (damagePanel) this.#syncDamageRows(binding, root);
     this.#ensureValue(binding);
   }
 
@@ -795,10 +973,12 @@ export class StackLocalizer {
     const nameElement = binding.questionPanel
       ? root.querySelector(QUESTION_TITLE_SELECTOR)
       : binding.questionSurface
-        ? promptNameElement(root)
+          ? promptNameElement(root)
         : binding.promptShell
           ? root.querySelector(PROMPT_SHELL_TITLE_SELECTOR)
-          : abilityNameElement(root);
+          : binding.damagePanel
+            ? damagePanelTitleElement(root)
+            : abilityNameElement(root);
     const nameNode = nameElement ? directNameTextNode(nameElement) : null;
     if (binding.nameElement !== nameElement || binding.nameNode !== nameNode) {
       binding.nameElement = nameElement;
@@ -825,9 +1005,11 @@ export class StackLocalizer {
         ? root.querySelector(QUESTION_SURFACE_BODY_SELECTOR)
         : binding.promptShell
           ? root.querySelector(PROMPT_SHELL_BODY_SELECTOR)
-          : binding.spellDescription
-            ? root
-            : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
+          : binding.damagePanel
+            ? damagePanelMessageElement(root)
+            : binding.spellDescription
+              ? root
+              : root.querySelector(STACK_ABILITY_BODY_SELECTOR);
     const collected = body
       ? (binding.questionSurface ? collectPromptBody(body) : collectBody(body))
       : null;
@@ -867,6 +1049,128 @@ export class StackLocalizer {
     binding.titleApplied = null;
   }
 
+  #syncDamageRows(binding, root) {
+    const rows = binding.damageRows ?? new Map();
+    binding.damageRows = rows;
+    const seen = new Set();
+    for (const row of root.querySelectorAll(DAMAGE_ROW_SELECTOR)) {
+      if (seen.has(row)) continue;
+      seen.add(row);
+      const nameElement = damageRowNameElement(row);
+      const node = nameElement ? directNameTextNode(nameElement) : null;
+      if (!node) continue;
+      let state = rows.get(row);
+      const current = node.nodeValue ?? '';
+      if (state && (
+        state.node !== node
+        || (current !== state.originalName && current !== state.appliedText)
+      )) {
+        this.#restoreDamageRow(state);
+        state = null;
+      }
+      if (!state) {
+        const name = cleanDisplayName(current);
+        state = {
+          node,
+          originalName: current,
+          appliedText: null,
+          key: name ? normalizeName(name) : null,
+        };
+        rows.set(row, state);
+      }
+      if (state.key) this.#request(cleanDisplayName(state.originalName));
+    }
+    for (const [row, state] of rows) {
+      if (!row.isConnected || !seen.has(row)) {
+        this.#restoreDamageRow(state);
+        rows.delete(row);
+      }
+    }
+  }
+
+  #processDockCaption(binding, root) {
+    const sourceElement = root.querySelector(DOCK_CAPTION_SOURCE_SELECTOR);
+    if (sourceElement) {
+      const fresh = dockCaptionSourceState(sourceElement);
+      if (fresh) {
+        let state = binding.dockSource;
+        const current = fresh.node.nodeValue ?? '';
+        if (state && (
+          state.node !== fresh.node
+          || (current !== state.originalText && current !== state.appliedText)
+        )) {
+          this.#restoreDockSource(binding);
+          state = null;
+        }
+        if (!state) {
+          state = fresh;
+          binding.dockSource = state;
+        }
+      } else if (binding.dockSource) {
+        this.#restoreDockSource(binding);
+        binding.dockSource = null;
+      }
+    } else if (binding.dockSource) {
+      this.#restoreDockSource(binding);
+      binding.dockSource = null;
+    }
+
+    const states = binding.dockMessages ?? new Map();
+    binding.dockMessages = states;
+    const seen = new Set();
+    const messageElements = [root.querySelector(DOCK_CAPTION_TEXT_SELECTOR)];
+    for (const child of root.children) {
+      if (child.tagName === 'SPAN' && child.classList.contains('sr-only')) {
+        messageElements.push(child);
+      }
+    }
+    let fromMessage = null;
+    let hasDamage = false;
+    for (const element of messageElements) {
+      if (!element || seen.has(element)) continue;
+      seen.add(element);
+      const node = directNameTextNode(element);
+      if (!node) continue;
+      const current = node.nodeValue ?? '';
+      let state = states.get(element);
+      if (state && (
+        state.node !== node
+        || (current !== state.originalText && current !== state.appliedText)
+      )) {
+        this.#restoreDockMessage(state);
+        state = null;
+      }
+      if (!state) {
+        state = { node, originalText: current, appliedText: null };
+        states.set(element, state);
+      }
+      const parsed = dockCaptionSourceName(state.originalText);
+      if (parsed) {
+        fromMessage ??= parsed;
+        hasDamage = true;
+      }
+    }
+    for (const [element, state] of states) {
+      if (!element.isConnected || !seen.has(element)) {
+        this.#restoreDockMessage(state);
+        states.delete(element);
+      }
+    }
+
+    const sourceName = (binding.dockSource && cleanDisplayName(binding.dockSource.rawName))
+      ?? fromMessage;
+    if (!hasDamage || !sourceName) {
+      binding.dockActive = false;
+      binding.nameOriginalName = null;
+      binding.key = null;
+      this.#restoreDockCaption(binding);
+      return;
+    }
+    binding.dockActive = true;
+    binding.nameOriginalName = sourceName;
+    binding.key = normalizeName(sourceName);
+  }
+
   #ensureValue(binding) {
     if (!binding.key || !binding.nameOriginalName) return;
     if (!this.translateNames && !this.translateText) return;
@@ -898,8 +1202,14 @@ export class StackLocalizer {
 
   #applyKey(key, value) {
     for (const binding of this.bindings.values()) {
-      if (binding.key !== key || !binding.root.isConnected) continue;
-      this.#applyValue(binding, value);
+      if (!binding.root.isConnected) continue;
+      const target = binding.damagePanel
+        && [...(binding.damageRows?.values() ?? [])].some((state) => state.key === key);
+      if (binding.key !== key && !target) continue;
+      this.#applyValue(
+        binding,
+        binding.damagePanel ? this.resolved.get(binding.key) : value,
+      );
     }
   }
 
@@ -908,9 +1218,134 @@ export class StackLocalizer {
       this.#applyAbilityMenu(binding, value);
       return;
     }
+    if (binding.dockCaption) {
+      this.#applyDockCaption(binding, value);
+      return;
+    }
+    if (binding.damagePanel) {
+      this.#applyName(binding, value);
+      this.#applyBody(binding, value);
+      this.#applyDamageRows(binding);
+      this.#applyDamageRowLabels(binding);
+      return;
+    }
     this.#applyName(binding, value);
     this.#applyBody(binding, value);
     this.#applySources(binding, value);
+  }
+
+  #applyDamageRows(binding) {
+    if (!binding.damageRows) return;
+    if (!this.translateNames) {
+      this.#restoreDamageNames(binding);
+      return;
+    }
+    for (const state of binding.damageRows.values()) {
+      if (!state.node.isConnected || !state.key) continue;
+      const current = state.node.nodeValue ?? '';
+      if (current !== state.originalName && current !== state.appliedText) continue;
+      const value = this.resolved.get(state.key);
+      const label = value?.status === 'ok' ? translatedLabel(value) : null;
+      if (!label) {
+        this.#restoreDamageRow(state);
+        continue;
+      }
+      const applied = replacePreservingWhitespace(state.originalName, label);
+      if (current !== applied) state.node.nodeValue = applied;
+      state.appliedText = applied;
+    }
+  }
+
+  #applyDamageRowLabels(binding) {
+    const labels = binding.damageRowLabels ?? new Map();
+    binding.damageRowLabels = labels;
+    if (!this.translateNames || !this.translateText) {
+      this.#restoreDamageRowLabels(binding);
+      return;
+    }
+    const seen = new Set();
+    for (const [row, rowState] of binding.damageRows ?? []) {
+      const originalName = String(rowState.originalName ?? '').replace(/\s+/g, ' ').trim();
+      if (!originalName) continue;
+      const value = rowState.key ? this.resolved.get(rowState.key) : null;
+      const zh = value?.status === 'ok' ? translatedLabel(value) : null;
+      const displayName = zh ?? originalName;
+      for (const element of [row, ...row.querySelectorAll('[aria-label]')]) {
+        if (!element.hasAttribute('aria-label') || seen.has(element)) continue;
+        seen.add(element);
+        const current = element.getAttribute('aria-label') ?? '';
+        let state = labels.get(element);
+        if (state && current !== state.original && current !== state.applied) {
+          state.original = current;
+          state.applied = null;
+        }
+        if (!state) {
+          state = { element, original: current, applied: null };
+          labels.set(element, state);
+        }
+        const translated = damageRowLabelTranslation(state.original, originalName, displayName);
+        if (!translated) {
+          this.#restoreDamageLabel(state);
+          labels.delete(element);
+          seen.delete(element);
+          continue;
+        }
+        if (current !== translated) element.setAttribute('aria-label', translated);
+        state.applied = translated;
+      }
+    }
+    for (const [element, state] of labels) {
+      if (!element.isConnected || !seen.has(element)) {
+        this.#restoreDamageLabel(state);
+        labels.delete(element);
+      }
+    }
+  }
+
+  #applyDockCaption(binding, value) {
+    if (!binding.dockActive) {
+      this.#restoreDockCaption(binding);
+      return;
+    }
+    const ok = value?.status === 'ok';
+    if (binding.dockSource) {
+      if (!this.translateNames) {
+        this.#restoreDockSource(binding);
+      } else {
+        const label = ok ? translatedLabel(value) : null;
+        if (!label) {
+          this.#restoreDockSource(binding);
+        } else {
+          const state = binding.dockSource;
+          const current = state.node.nodeValue ?? '';
+          if (current === state.originalText || current === state.appliedText) {
+            const applied = `${replacePreservingWhitespace(state.rawName, label)}${state.inlineSuffix}`;
+            if (current !== applied) state.node.nodeValue = applied;
+            state.appliedText = applied;
+          }
+        }
+      }
+    }
+    for (const state of binding.dockMessages.values()) {
+      if (!state.node.isConnected) continue;
+      if (!this.translateText) {
+        this.#restoreDockMessage(state);
+        continue;
+      }
+      const current = state.node.nodeValue ?? '';
+      if (current !== state.originalText && current !== state.appliedText) continue;
+      const translated = ok
+        ? translateDamageDescription(value, state.originalText, {
+          sourceName: binding.nameOriginalName ?? '',
+        })
+        : null;
+      if (!translated) {
+        this.#restoreDockMessage(state);
+        continue;
+      }
+      if (current !== translated) state.node.nodeValue = translated;
+      state.appliedText = translated;
+    }
   }
 
   #applyName(binding, value) {
@@ -942,6 +1377,9 @@ export class StackLocalizer {
     const sourceName = binding.nameOriginalName ?? '';
     let translated = null;
     if (value?.status === 'ok') {
+      if (binding.damagePanel) {
+        translated = translateDamageDescription(value, binding.bodyOriginalText, { sourceName });
+      }
       if (binding.questionPanel || binding.questionSurface || binding.promptShell) {
         translated = translatePromptText(value, binding.bodyOriginalText, { sourceName });
         if (!translated) {

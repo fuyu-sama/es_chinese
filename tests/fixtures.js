@@ -501,3 +501,104 @@ export const archdruidsCharm = {
   },
   "other_faces": []
 };
+
+export const primevalTitan = {
+  "name": "Primeval Titan",
+  "oracle_id": "ae83ef2c-960f-4c5b-97cc-52465c687c18",
+  "scryfall_id": "53760940-50e4-45d4-8297-353c9fc896e9",
+  "face_name": null,
+  "type_line": "Creature — Giant",
+  "oracle_text": "Trample\nWhenever this creature enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle.",
+  "zhs_oracle": {
+    "name": "太古泰坦",
+    "face_name": null,
+    "type_line": "生物～巨人",
+    "oracle_text": "践踏\n每当此生物进场或攻击时，你可以从你的牌库中搜寻至多两张地牌，将它们横置放进战场，然后洗牌。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "太古泰坦",
+    "face_name": null,
+    "type_line": "生物～巨人",
+    "printed_text": "践踏\\n每当太古泰坦进战场或攻击时，你可以从你的牌库中搜寻至多两张地牌，将它们横置放进战场，然后将你的牌库洗牌。",
+    "flavor_name": null,
+    "flavor_text": "当大自然呼叫时，*跑*。",
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 513299
+  },
+  "other_faces": []
+};
+
+export const sowingMycospawn = {
+  "name": "Sowing Mycospawn",
+  "oracle_id": "63a19c7c-49d7-4b75-aac8-d0ff36c45fb8",
+  "scryfall_id": "cdfadb17-76ad-4d4d-9fa7-33c4b88b4c0a",
+  "face_name": null,
+  "type_line": "Creature — Eldrazi Fungus",
+  "oracle_text": "Devoid (This card has no color.)\nKicker {1}{C} (You may pay an additional {1}{C} as you cast this spell.)\nWhen you cast this spell, search your library for a land card, put it onto the battlefield, then shuffle.\nWhen you cast this spell, if it was kicked, exile target land.",
+  "zhs_oracle": {
+    "name": "茂生孽菌体",
+    "face_name": null,
+    "type_line": "生物～奥札奇／真菌",
+    "oracle_text": "虚色（此牌没有颜色。）\n增幅{1}{C}（你施放此咒语时可以额外支付{1}{C}。）\n当你施放此咒语时，从你牌库中搜寻一张地牌，将之放进战场，然后洗牌。\n当你施放此咒语时，若它已增幅，则放逐目标地。",
+    "former_names": [
+      "蘑菇"
+    ],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "茂生孽菌体",
+    "face_name": null,
+    "type_line": "生物～奥札奇／真菌",
+    "printed_text": "虚色（此牌没有颜色。）\\n增幅{1}{C}（你施放此咒语时可以额外支付{1}{C}。）\\n当你施放此咒语时，从你牌库中搜寻一张地牌，将之放进战场，然后洗牌。\\n当你施放此咒语时，若它已增幅，则放逐目标地。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 663974
+  },
+  "other_faces": []
+};
+
+export const nissaResurgentAnimist = {
+  "name": "Nissa, Resurgent Animist",
+  "oracle_id": "c1fc5923-c3cd-448a-98d1-c154661c2812",
+  "scryfall_id": "248c76d3-b5cb-4582-be17-7cd1d0cb0f58",
+  "face_name": null,
+  "type_line": "Legendary Creature — Elf Scout",
+  "oracle_text": "Landfall — Whenever a land you control enters, add one mana of any color. Then if this is the second time this ability has resolved this turn, reveal cards from the top of your library until you reveal an Elf or Elemental card. Put that card into your hand and the rest on the bottom of your library in a random order.",
+  "zhs_oracle": {
+    "name": "复生物灵师妮莎",
+    "face_name": null,
+    "type_line": "传奇生物～妖精／斥候",
+    "oracle_text": "地落～每当一个由你操控的地进场时，加一点任意颜色的法术力。然后如果这是此异能在本回合第二次的结算，则从你的牌库顶开始展示牌，直到展示出一张妖精或元素牌为止。将该牌置于你手上，其余则以随机顺序置于你的牌库底。",
+    "former_names": [],
+    "name_source": "official",
+    "name_stage": 9,
+    "text_source": "MTGZH",
+    "text_stage": 5,
+    "type_stage": 5
+  },
+  "zhs_card": {
+    "name": "复生物灵师妮莎",
+    "face_name": null,
+    "type_line": "传奇生物～妖精／斥候",
+    "printed_text": "地落～每当一个地在你的操控下进战场时，加一点任意颜色的法术力。然后如果这是此异能在本回合第二次的结算，则从你的牌库顶开始展示牌，直到展示出一张妖精或元素牌为止。将该牌置于你手上，其余则以随机顺序置于你的牌库底。",
+    "flavor_name": null,
+    "flavor_text": null,
+    "extra": null,
+    "source": "Chinese Simplified",
+    "multiverse_id": 615765
+  },
+  "other_faces": []
+};

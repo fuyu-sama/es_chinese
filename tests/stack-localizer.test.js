@@ -17,10 +17,13 @@ import {
   llanowarElves,
   minscAndBoo,
   momirAvatar,
+  nissaResurgentAnimist,
+  primevalTitan,
   sealOfFire,
   selvalaHeartOfTheWilds,
   slimefootAndSquee,
   solemnSimulacrum,
+  sowingMycospawn,
   sylvanLibrary,
   tymnaTheWeaver,
 } from './fixtures.js';
@@ -707,4 +710,171 @@ test('an unknown Forge question stays in English while its card title still tran
   assert.equal(document.querySelector('.at-card-title').textContent, '黏足与斯奎');
   assert.equal(document.querySelector('.at-card-question').textContent, prompt);
   localizer.stop();
+});
+
+test('damage assignment translates its source, blockers, and live explanation', async () => {
+  const message = 'Primeval Titan deals 33 damage — divide it among the blockers; assign lethal to each before it tramples over.';
+  const { document, localizer } = boot({
+    body: `
+      <div data-testid="damage-panel" class="bp-dmg-panel pk-panel" role="group" aria-labelledby="dmg-title">
+        <div class="bp-dmg-head flex">
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span id="dmg-title" class="break-words font-display text-match-lg italic">Primeval Titan</span>
+            <p class="m-0 break-words font-serif text-match-md">${message}</p>
+          </span>
+          <span class="flex shrink-0 items-baseline gap-1"><span>33</span><span>left of 33</span></span>
+        </div>
+        <ul class="m-0 flex list-none flex-col">
+          <li>
+            <div class="bp-dmg-row" role="group" aria-label="Sowing Mycospawn: 0 of 6 lethal">
+              <span class="bp-dmg-thumb" aria-hidden="true"></span>
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="break-words font-serif text-match-lg">Sowing Mycospawn</span>
+                <span class="bp-dmg-seg" aria-hidden="true">6</span>
+              </span>
+              <span class="bp-dmg-row-keys">
+                <button aria-label="Remove 1 damage from Sowing Mycospawn">−</button>
+                <input aria-label="Damage to Sowing Mycospawn" value="6">
+                <button aria-label="Assign 1 damage to Sowing Mycospawn">+</button>
+                <button aria-label="Assign lethal to Sowing Mycospawn">→</button>
+              </span>
+            </div>
+          </li>
+          <li>
+            <div class="bp-dmg-row" role="group" aria-label="Nissa, Resurgent Animist: 0 of 3 lethal">
+              <span class="bp-dmg-thumb" aria-hidden="true"></span>
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="break-words font-serif text-match-lg">Nissa, Resurgent Animist</span>
+                <span class="bp-dmg-seg" aria-hidden="true">2</span>
+              </span>
+              <span class="bp-dmg-row-keys">
+                <button aria-label="Remove 1 damage from Nissa, Resurgent Animist">−</button>
+                <input aria-label="Damage to Nissa, Resurgent Animist" value="2">
+                <button aria-label="Assign 1 damage to Nissa, Resurgent Animist">+</button>
+                <button aria-label="Assign lethal to Nissa, Resurgent Animist">→</button>
+              </span>
+            </div>
+          </li>
+          <li>
+            <div class="bp-dmg-row" role="group" aria-label="Forge AI: locked until every blocker has lethal damage">
+              <span class="bp-dmg-thumb" aria-hidden="true"></span>
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="break-words font-serif text-match-lg">Forge AI</span>
+                <span class="bp-dmg-seg" aria-hidden="true">0</span>
+              </span>
+              <span class="bp-dmg-row-keys">
+                <button aria-label="Remove 1 damage from Forge AI">−</button>
+                <input aria-label="Damage to Forge AI" value="0">
+                <button aria-label="Assign 1 damage to Forge AI">+</button>
+                <button aria-label="Assign all to Forge AI">→</button>
+              </span>
+            </div>
+          </li>
+        </ul>
+      </div>
+    `,
+    values: {
+      [primevalTitan.name.toLowerCase()]: okValue(primevalTitan),
+      [sowingMycospawn.name.toLowerCase()]: okValue(sowingMycospawn),
+      [nissaResurgentAnimist.name.toLowerCase()]: okValue(nissaResurgentAnimist),
+    },
+  });
+  await settle();
+  localizer.flush();
+
+  const panel = document.querySelector('[data-testid="damage-panel"]');
+  const title = panel.querySelector('#dmg-title');
+  const explanation = panel.querySelector('.bp-dmg-head p');
+  const rows = [...panel.querySelectorAll('.bp-dmg-row')];
+  const rowName = (row) => row.querySelector('.bp-dmg-row-keys').previousElementSibling.firstElementChild;
+  const chinese = '太古泰坦造成33点伤害——在阻挡者之间分配伤害；必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手。';
+
+  assert.equal(title.textContent, '太古泰坦');
+  assert.equal(explanation.textContent, chinese);
+  assert.deepEqual(
+    rows.map((row) => rowName(row).textContent),
+    ['茂生孽菌体', '复生物灵师妮莎', 'Forge AI'],
+  );
+  assert.equal(rows[0].getAttribute('aria-label'), '茂生孽菌体：已分配 0 点，致命伤害需 6 点');
+  assert.equal(rows[0].querySelector('button').getAttribute('aria-label'), '从茂生孽菌体移除 1 点伤害');
+  assert.equal(rows[0].querySelector('input').getAttribute('aria-label'), '分配给茂生孽菌体的伤害');
+  assert.equal(rows[0].querySelectorAll('button')[1].getAttribute('aria-label'), '向茂生孽菌体分配 1 点伤害');
+  assert.equal(rows[0].querySelectorAll('button')[2].getAttribute('aria-label'), '向茂生孽菌体分配致命伤害');
+  assert.equal(rows[2].getAttribute('aria-label'), 'Forge AI：须先为所有阻挡者分配致命伤害');
+  assert.equal(rows[2].querySelector('button').getAttribute('aria-label'), '从Forge AI移除 1 点伤害');
+  assert.equal(rows[2].querySelectorAll('button')[2].getAttribute('aria-label'), '将剩余伤害全部分配给Forge AI');
+
+  localizer.setTranslateNames(false);
+  assert.equal(title.textContent, 'Primeval Titan');
+  assert.deepEqual(
+    rows.map((row) => rowName(row).textContent),
+    ['Sowing Mycospawn', 'Nissa, Resurgent Animist', 'Forge AI'],
+  );
+  assert.equal(explanation.textContent, chinese);
+  assert.equal(rows[0].getAttribute('aria-label'), 'Sowing Mycospawn: 0 of 6 lethal');
+  assert.equal(rows[0].querySelector('button').getAttribute('aria-label'), 'Remove 1 damage from Sowing Mycospawn');
+
+  localizer.setTranslateNames(true);
+  assert.equal(title.textContent, '太古泰坦');
+  assert.deepEqual(
+    rows.map((row) => rowName(row).textContent),
+    ['茂生孽菌体', '复生物灵师妮莎', 'Forge AI'],
+  );
+
+  localizer.setTranslateText(false);
+  assert.equal(explanation.textContent, message);
+  assert.equal(title.textContent, '太古泰坦');
+  assert.equal(rowName(rows[0]).textContent, '茂生孽菌体');
+  assert.equal(rows[0].getAttribute('aria-label'), 'Sowing Mycospawn: 0 of 6 lethal');
+
+  localizer.setTranslateText(true);
+  assert.equal(explanation.textContent, chinese);
+  assert.equal(rows[0].getAttribute('aria-label'), '茂生孽菌体：已分配 0 点，致命伤害需 6 点');
+
+  rowName(rows[0]).firstChild.nodeValue = 'Sowing Mycospawn';
+  rows[0].setAttribute('aria-label', 'Sowing Mycospawn: 5 of 6 lethal');
+  localizer.scan(rowName(rows[0]));
+  localizer.scan(rows[0]);
+  localizer.flush();
+  assert.equal(rowName(rows[0]).textContent, '茂生孽菌体');
+  assert.equal(rows[0].getAttribute('aria-label'), '茂生孽菌体：已分配 5 点，致命伤害需 6 点');
+  localizer.stop();
+});
+
+test('the phone prompt dock repeats a translated damage caption without touching the player', async () => {
+  const message = 'Primeval Titan deals 6 damage — divide it among the blockers; assign lethal to each before it tramples over.';
+  const chinese = '太古泰坦造成6点伤害——在阻挡者之间分配伤害；必须先为每个阻挡者分配致命伤害，才能将溢出伤害分配给防御牌手。';
+  const { document, localizer } = boot({
+    body: `
+      <p data-testid="dock-caption" data-dock-clamp>
+        <span class="sr-only">${message}</span>
+        <strong aria-hidden="true" data-testid="dock-caption-source">Primeval Titan<!-- --> · </strong>
+        <span data-testid="dock-caption-text" aria-hidden="true">${message}</span>
+      </p>
+    `,
+    values: { [primevalTitan.name.toLowerCase()]: okValue(primevalTitan) },
+  });
+  await settle();
+  localizer.flush();
+  const caption = document.querySelector('[data-testid="dock-caption"]');
+  const srOnly = caption.querySelector('.sr-only');
+  const source = caption.querySelector('[data-testid="dock-caption-source"]');
+  const visible = caption.querySelector('[data-testid="dock-caption-text"]');
+  assert.equal(srOnly.textContent, chinese);
+  assert.equal(source.textContent, '太古泰坦 · ');
+  assert.equal(visible.textContent, chinese);
+
+  localizer.setTranslateNames(false);
+  assert.equal(source.textContent, 'Primeval Titan · ');
+  assert.equal(visible.textContent, chinese);
+  localizer.setTranslateNames(true);
+  localizer.setTranslateText(false);
+  assert.equal(source.textContent, '太古泰坦 · ');
+  assert.equal(srOnly.textContent, message);
+  assert.equal(visible.textContent, message);
+  localizer.setTranslateText(true);
+  assert.equal(visible.textContent, chinese);
+  localizer.stop();
+  assert.equal(source.textContent, 'Primeval Titan · ');
+  assert.equal(visible.textContent, message);
 });

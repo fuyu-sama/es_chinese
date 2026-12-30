@@ -688,3 +688,76 @@ test('the scry trigger resolution panel is localized', () => {
   assert.equal(doc.querySelector('#surveil-title').textContent, '安排探查牌序');
   assert.equal(doc.querySelector('#arrange-title').textContent, '安排牌张顺序');
 });
+
+test('damage assignment labels, counts, tooltips and live status are localized', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div data-testid="damage-panel" class="bp-dmg-panel pk-panel">
+        <button id="grip" aria-label="Move this panel (arrow keys; Home puts it back over the hand)">≡</button>
+        <span id="left">left of <span>33</span></span>
+        <span id="lock"><span> after blockers</span></span>
+        <span id="lethal" title="Assign lethal">Assign lethal</span>
+        <span id="all" title="Put all that is left here">Put all that is left here</span>
+        <button id="reset" aria-label="Reset damage assignment">Reset</button>
+        <button id="confirm" aria-label="Confirm damage assignment">Confirm</button>
+        <span id="status-all" role="status">All damage assigned. Ready to confirm.</span>
+        <span id="status-left" role="status">12 of 33 damage left to assign.</span>
+      </div>
+      <div data-testid="damage-pool">
+        <span id="mobile-left">of <span>33</span></span>
+      </div>
+      <div id="drag-tip" role="tooltip">Drag to move · Home puts it back</div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#left').textContent, '/ 33');
+  assert.equal(doc.querySelector('#lock').textContent, ' 阻挡者之后');
+  assert.equal(doc.querySelector('#lethal').textContent, '分配致命伤害');
+  assert.equal(doc.querySelector('#lethal').getAttribute('title'), '分配致命伤害');
+  assert.equal(doc.querySelector('#all').textContent, '将剩余伤害全部分配到这里');
+  assert.equal(doc.querySelector('#all').getAttribute('title'), '将剩余伤害全部分配到这里');
+  assert.equal(doc.querySelector('#reset').getAttribute('aria-label'), '重置伤害分配');
+  assert.equal(doc.querySelector('#confirm').getAttribute('aria-label'), '确认伤害分配');
+  assert.equal(
+    doc.querySelector('#grip').getAttribute('aria-label'),
+    '移动此面板（方向键；按 Home 将其放回手牌上方）',
+  );
+  assert.equal(doc.querySelector('#status-all').textContent, '所有伤害已分配，可以确认。');
+  assert.equal(doc.querySelector('#status-left').textContent, '还需分配 12 点伤害，共 33 点。');
+  assert.equal(doc.querySelector('#mobile-left').textContent, '/ 33');
+  assert.equal(doc.querySelector('#drag-tip').textContent, '拖动以移动 · 按 Home 复位');
+});
+
+test('idle-timeout notices translate the countdown sentence and its live announcements', () => {
+  const { dom } = boot(`
+    <div class="wr-game-root">
+      <div data-testid="idle-timeout-banner" data-me="true" role="timer" aria-label="You have 2:55 left to act before forfeiting the match">
+        <span data-testid="idle-timeout-eyebrow">Waiting on you</span>
+        <p id="my-countdown">You have <span data-testid="idle-timeout-remaining">2:55</span> to act<span id="my-period">.</span></p>
+        <span id="merged-act">to act.</span>
+        <p id="my-warning">Act before the timer ends or you forfeit the match.</p>
+        <span id="my-status">Take an action or you forfeit the match.</span>
+      </div>
+      <div data-testid="idle-timeout-banner" data-me="false" role="timer" aria-label="Forge AI has 2:55 left to act before forfeiting the match">
+        <span id="their-eyebrow">Still deciding</span>
+        <p id="their-countdown">Forge AI has <span>2:55</span> to act<span>.</span></p>
+        <p id="their-warning">If the timer ends, they forfeit automatically.</p>
+        <span id="their-status">Waiting for Forge AI to act. They forfeit if the timer ends.</span>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  const self = doc.querySelectorAll('[data-testid="idle-timeout-banner"]')[0];
+  const other = doc.querySelectorAll('[data-testid="idle-timeout-banner"]')[1];
+  assert.equal(self.querySelector('[data-testid="idle-timeout-eyebrow"]').textContent, '正在等待你操作');
+  assert.equal(doc.querySelector('#my-countdown').textContent, '你还有 2:55 可以行动。');
+  assert.equal(doc.querySelector('#merged-act').textContent, '可以行动。');
+  assert.equal(doc.querySelector('#my-warning').textContent, '请在计时结束前行动，否则你将因超时被判负。');
+  assert.equal(self.getAttribute('aria-label'), '你还有 2:55 可以行动，否则将因超时被判负。');
+  assert.equal(doc.querySelector('#my-status').textContent, '请采取行动，否则你将因超时被判负。');
+  assert.equal(doc.querySelector('#their-eyebrow').textContent, '仍在决策');
+  assert.equal(doc.querySelector('#their-countdown').textContent, 'Forge AI 还有 2:55 可以行动。');
+  assert.equal(doc.querySelector('#their-warning').textContent, '若计时结束，该牌手将被自动判负。');
+  assert.equal(other.getAttribute('aria-label'), 'Forge AI 还有 2:55 可以行动，否则将因超时被判负。');
+  assert.equal(doc.querySelector('#their-status').textContent, '正在等待Forge AI行动。若计时结束，该牌手将被判负。');
+});
