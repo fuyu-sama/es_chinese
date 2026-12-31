@@ -452,6 +452,7 @@ test('follow-up audit: game-over prompt, Alpha strike and leave/import dialogs a
       <span id="decision" data-testid="decision-spoken">Decision: Gray Ogre</span>
       <button id="alpha"><span id="alpha-label">Alpha strike</span><kbd id="alpha-key">A</kbd></button>
       <button id="alpha-more"><span id="alpha-more-label">Alpha strike…</span><kbd id="alpha-more-key">A</kbd></button>
+      <button id="alpha-combined">ALPHA STRIKE A</button>
       <div id="log-over">Game over</div>
       <div id="log-finished">Game finished</div>
       <div id="mixed-played">Forge AI played Plains</div>
@@ -482,6 +483,7 @@ test('follow-up audit: game-over prompt, Alpha strike and leave/import dialogs a
   assert.equal(doc.querySelector('#alpha-key').textContent, 'A');
   assert.equal(doc.querySelector('#alpha-more-label').textContent, '全员攻击…');
   assert.equal(doc.querySelector('#alpha-more-key').textContent, 'A');
+  assert.equal(doc.querySelector('#alpha-combined').textContent, '全员攻击 A');
   assert.equal(doc.querySelector('#log-over').textContent, '对局结束');
   assert.equal(doc.querySelector('#log-finished').textContent, '对局已结束');
   // Mixed engine log lines are intentionally left to the game engine.

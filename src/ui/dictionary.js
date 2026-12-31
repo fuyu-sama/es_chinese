@@ -4268,6 +4268,11 @@ const rules = [
     zh: (match) => `你输掉了上一局，${match[1]}。你想先手还是后手？`,
   },
   {
+    // Some renderers put the label and the keycap in one text node.
+    re: /^(?:ALPHA STRIKE|Alpha strike) ([A-Za-z0-9+⇧⌘⌥⌃]+)$/,
+    zh: (match) => `全员攻击 ${match[1]}`,
+  },
+  {
     re: /^Confirm: You lost the last game, (.+)\. Would you like to play or draw\?$/,
     zh: (match) => `确认：你输掉了上一局，${match[1]}。你想先手还是后手？`,
     where: '[data-testid="decision-spoken"]',
