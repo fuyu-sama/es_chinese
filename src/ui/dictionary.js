@@ -17,6 +17,10 @@ const SETTINGS = [".es-st-panel", ".es-st", '[class*="es-st-"]'];
 // replay end card), so the result-screen wording is scoped to those surfaces
 // instead of being widened for the whole site.
 const RESULT = [GAME, ".match-record-scrim", ".match-record", ".wr-replay-endcard"];
+// Notice toasts render the visible message in `.es-toast-m` and a screen-reader
+// copy under `.es-notices`; the latter appends " Undo with <key>." when an undo
+// action is available.
+const TOAST = [".es-toast-m", '.es-notices [role="status"]'];
 
 const FORMAT_NAMES = new Map([
   ["pauper", "纯铁"],
@@ -121,6 +125,15 @@ const COLOR_NAMES = new Map([
 
 function colorName(value) {
   return COLOR_NAMES.get(String(value ?? "").trim().toLowerCase()) ?? value;
+}
+
+function moveDestination(value) {
+  const source = String(value ?? "");
+  if (source === "sideboard") return "备牌";
+  if (source === "deck" || source === "main" || source === "main deck") return "主牌";
+  if (source === "no folder") return "未分类";
+  if (source === "the folder") return "文件夹";
+  return source;
 }
 
 // endstep's placeholder name for a new deck. Only the display text changes; a
@@ -3283,21 +3296,34 @@ const rules = [
     where: '.es-toast-m',
   },
   {
+    re: /^Moved (\d+ )?(.+) to the (sideboard|deck)\. Undo with (.+)\.$/,
+    zh: (match) => `已将 ${match[1] ? `${match[1].trim()} 张 ` : ""}${match[2]} 移到${moveDestination(match[3])}。可按 ${match[4]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^Moved (\d+ )?(.+) to the (sideboard|deck)\.$/,
+    zh: (match) => `已将 ${match[1] ? `${match[1].trim()} 张 ` : ""}${match[2]} 移到${moveDestination(match[3])}。`,
+    where: TOAST,
+  },
+  {
+    re: /^Moved (.+) to (.+)\. Undo with (.+)\.$/,
+    zh: (match) => `已将 ${match[1]} 移到 ${moveDestination(match[2])}。可按 ${match[3]} 撤销。`,
+    where: TOAST,
+  },
+  {
     re: /^Moved (.+) to (.+)\.$/,
-    zh: (match) => {
-      const destination = match[2] === 'no folder'
-        ? '未分类'
-        : match[2] === 'the folder'
-          ? '文件夹'
-          : match[2];
-      return `已将 ${match[1]} 移到 ${destination}。`;
-    },
-    where: '.es-toast-m',
+    zh: (match) => `已将 ${match[1]} 移到 ${moveDestination(match[2])}。`,
+    where: TOAST,
+  },
+  {
+    re: /^Moved (.+)\. Undo with (.+)\.$/,
+    zh: (match) => `已移动 ${match[1]}。可按 ${match[2]} 撤销。`,
+    where: TOAST,
   },
   {
     re: /^Moved (.+)\.$/,
     zh: (match) => `已移动 ${match[1]}。`,
-    where: '.es-toast-m',
+    where: TOAST,
   },
   {
     re: /^(.+) could not be moved\.$/,
@@ -4000,6 +4026,16 @@ const rules = [
   { en: "Seen cards", zh: "已见卡牌", where: '[data-testid="log-view-cards"]' },
   { en: "Close chat", zh: "关闭聊天", where: '[data-testid="chat-toggle"]' },
 
+  // ── Follow-up audit: game-over prompt, attack button, import/leave dialogs ─
+  { en: "Alpha strike", zh: "全员攻击" },
+  { en: "Alpha strike…", zh: "全员攻击…" },
+  { en: "Replace the deck?", zh: "替换套牌？" },
+  { en: "Replace the deck", zh: "替换套牌" },
+  { en: "Back to my game", zh: "返回我的对局" },
+  // Fixed engine-log phrases only; mixed engine lines stay English.
+  { en: "Game over", zh: "对局结束" },
+  { en: "Game finished", zh: "对局已结束" },
+
   // ── Text-audit regressions: tournament timing, deck editor, errors ───────
   { en: "Today", zh: "今天", where: ".tn-cd-d, .tn-cd-when" },
   // The tournament format is rendered as adjacent "Bo" and "3" text nodes.
@@ -4075,14 +4111,32 @@ const rules = [
     where: '[data-testid="chat-toggle"]',
   },
   {
+    re: /^Added (\d+) min to (.+)'s clock at table (\d+)\. Undo with (.+)\.$/,
+    zh: (match) => `已在 ${match[3]} 号牌桌为 ${match[2]} 的计时增加 ${match[1]} 分钟。可按 ${match[4]} 撤销。`,
+    where: TOAST,
+  },
+  {
     re: /^Added (\d+) min to (.+)'s clock at table (\d+)\.$/,
     zh: (match) => `已在 ${match[3]} 号牌桌为 ${match[2]} 的计时增加 ${match[1]} 分钟。`,
-    where: ".es-toast-m",
+    where: TOAST,
+  },
+  {
+    re: /^Added (\d+) (.+) to the sideboard\. Undo with (.+)\.$/,
+    zh: (match) => `已添加 ${match[1]} 张 ${match[2]} 到备牌。可按 ${match[3]} 撤销。`,
+    where: TOAST,
   },
   {
     re: /^Added (\d+) (.+) to the sideboard\.$/,
     zh: (match) => `已添加 ${match[1]} 张 ${match[2]} 到备牌。`,
-    where: ".es-toast-m",
+    where: TOAST,
+  },
+  {
+    re: /^Added (\d+) (.+)\. Undo with (.+)\.$/,
+    zh: (match) => {
+      if (/\bmin to\b|clock at table/.test(match[2])) return match[0];
+      return `已添加 ${match[1]} 张 ${match[2]}。可按 ${match[3]} 撤销。`;
+    },
+    where: TOAST,
   },
   {
     re: /^Added (\d+) (.+)\.$/,
@@ -4092,17 +4146,112 @@ const rules = [
       if (/\bmin to\b|clock at table/.test(match[2])) return match[0];
       return `已添加 ${match[1]} 张 ${match[2]}。`;
     },
-    where: ".es-toast-m",
+    where: TOAST,
+  },
+  {
+    re: /^Removed (.+)\. Add the card that replaces it\. Undo with (.+)\.$/,
+    zh: (match) => `已移除 ${match[1]}。请添加替换它的牌。可按 ${match[2]} 撤销。`,
+    where: TOAST,
   },
   {
     re: /^Removed (.+)\. Add the card that replaces it\.$/,
     zh: (match) => `已移除 ${match[1]}。请添加替换它的牌。`,
-    where: ".es-toast-m",
+    where: TOAST,
+  },
+  {
+    re: /^Removed (\d+) (.+)\. Undo with (.+)\.$/,
+    zh: (match) => `已移除 ${match[1]} 张 ${match[2]}。可按 ${match[3]} 撤销。`,
+    where: TOAST,
   },
   {
     re: /^Removed (\d+) (.+)\.$/,
     zh: (match) => `已移除 ${match[1]} 张 ${match[2]}。`,
-    where: ".es-toast-m",
+    where: TOAST,
+  },
+  {
+    re: /^Changed the cover\. Undo with (.+)\.$/,
+    zh: (match) => `已更换封面。可按 ${match[1]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^Changed the cover\.$/,
+    zh: () => "已更换封面。",
+    where: TOAST,
+  },
+  {
+    re: /^Changed the cover of (.+)\. Undo with (.+)\.$/,
+    zh: (match) => `已更换 ${match[1]} 的封面。可按 ${match[2]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^Changed the cover of (.+)\.$/,
+    zh: (match) => `已更换 ${match[1]} 的封面。`,
+    where: TOAST,
+  },
+  {
+    re: /^The cover of (.+) could not be changed\.$/,
+    zh: (match) => `无法更换 ${match[1]} 的封面。`,
+    where: TOAST,
+  },
+  {
+    re: /^The cover could not be put back\.$/,
+    zh: () => "无法恢复原来的封面。",
+    where: TOAST,
+  },
+  {
+    re: /^The cover could not be changed\. Try again in a moment\.$/,
+    zh: () => "无法更换封面，请稍后重试。",
+    where: TOAST,
+  },
+  {
+    re: /^Preferred printing removed for (.+)\. Undo with (.+)\.$/,
+    zh: (match) => `已取消 ${match[1]} 的偏好印刷版本。可按 ${match[2]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^Preferred printing removed for (.+)\.$/,
+    zh: (match) => `已取消 ${match[1]} 的偏好印刷版本。`,
+    where: TOAST,
+  },
+  {
+    re: /^(.+) will use this printing in future decks\. Undo with (.+)\.$/,
+    zh: (match) => `今后的套牌将使用 ${match[1]} 的这个印刷版本。可按 ${match[2]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^(.+) will use this printing in future decks\.$/,
+    zh: (match) => `今后的套牌将使用 ${match[1]} 的这个印刷版本。`,
+    where: TOAST,
+  },
+  {
+    re: /^Couldn[’']t save the preferred printing\. Try again\.$/,
+    zh: () => "无法保存偏好印刷版本，请重试。",
+    where: TOAST,
+  },
+  {
+    re: /^Couldn[’']t remove the preferred printing\. Try again\.$/,
+    zh: () => "无法取消偏好印刷版本，请重试。",
+    where: TOAST,
+  },
+  {
+    re: /^(.+) is your companion\. Undo with (.+)\.$/,
+    zh: (match) => `${match[1]} 是你的行侣。可按 ${match[2]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^(.+) is your companion\.$/,
+    zh: (match) => `${match[1]} 是你的行侣。`,
+    where: TOAST,
+  },
+  {
+    re: /^(.+) is no longer your companion\. Undo with (.+)\.$/,
+    zh: (match) => `${match[1]} 不再是你的行侣。可按 ${match[2]} 撤销。`,
+    where: TOAST,
+  },
+  {
+    re: /^(.+) is no longer your companion\.$/,
+    zh: (match) => `${match[1]} 不再是你的行侣。`,
+    where: TOAST,
   },
   {
     re: /^Confirm: You have won the coin toss, (.+)\. Would you like to play or draw\?$/,
@@ -4113,6 +4262,40 @@ const rules = [
     re: /^Opening Hand: Keep this (\d+)-card hand, or mulligan\?$/,
     zh: (match) => `起手牌：保留这 ${match[1]} 张手牌，还是重新调度？`,
     where: '[data-testid="decision-spoken"]',
+  },
+  {
+    re: /^You lost the last game, (.+)\. Would you like to play or draw\?$/,
+    zh: (match) => `你输掉了上一局，${match[1]}。你想先手还是后手？`,
+  },
+  {
+    re: /^Confirm: You lost the last game, (.+)\. Would you like to play or draw\?$/,
+    zh: (match) => `确认：你输掉了上一局，${match[1]}。你想先手还是后手？`,
+    where: '[data-testid="decision-spoken"]',
+  },
+  {
+    re: /^Decision: (.+)$/,
+    zh: (match) => `决策：${match[1]}`,
+    where: '[data-testid="decision-spoken"]',
+  },
+  {
+    re: /^You're still in a game against (.+), and it is just starting\.$/,
+    zh: (match) => `你还在与 ${match[1]} 的对局中，而且对局即将开始。`,
+  },
+  {
+    re: /^You're still in another game, and it is just starting\.$/,
+    zh: () => "你还在另一场对局中，而且对局即将开始。",
+  },
+  {
+    re: /^You're still in a game against (.+)\. Concede it to start a new one\?$/,
+    zh: (match) => `你还在与 ${match[1]} 的对局中。要认输并开始新对局吗？`,
+  },
+  {
+    re: /^You're still in another game\. Concede it to start a new one\?$/,
+    zh: () => "你还在另一场对局中。要认输并开始新对局吗？",
+  },
+  {
+    re: /^You're still in another game\. Finish it before starting a new one\.$/,
+    zh: () => "你还在另一场对局中。请先完成它再开始新对局。",
   },
   {
     re: /^Your account: (.+?)(?:, (\d+) updates? since your last visit)?$/,

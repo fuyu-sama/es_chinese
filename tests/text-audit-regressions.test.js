@@ -393,6 +393,115 @@ test('operation toasts translate templates and preserve live counts and card nam
   assert.equal(doc.querySelector('#multiword').textContent, '已添加 1 张 Swords to Plowshares。');
 });
 
+test('new F3: deck-editor toasts and screen-reader Undo copies are localized', () => {
+  const { doc } = boot(`
+    <div class="es-toast-m"><span id="added">Added 1 Lightning Bolt.</span></div>
+    <div class="es-toast-m"><span id="sideboard">Added 1 Lightning Bolt to the sideboard.</span></div>
+    <div class="es-toast-m"><span id="removed">Removed 1 Lightning Bolt.</span></div>
+    <div class="es-toast-m"><span id="cover">Changed the cover.</span></div>
+    <div class="es-toast-m"><span id="moved">Moved Lightning Bolt to the deck.</span></div>
+    <div class="es-notices">
+      <div role="status" aria-live="polite" id="sr-added">Added 4 Lightning Bolt.</div>
+      <div role="status" aria-live="polite" id="sr-sideboard">Added 1 Lightning Bolt to the sideboard.</div>
+      <div role="status" aria-live="polite" id="sr-added-undo">Added 1 Lightning Bolt. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-removed">Removed 1 Lightning Bolt. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-removed5">Removed 5 Lightning Bolt. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-removed-ctrl">Removed 2 Lightning Bolt. Undo with Ctrl+Z.</div>
+      <div role="status" aria-live="polite" id="sr-cover">Changed the cover. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-cover-of">Changed the cover of Mono Red. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-moved">Moved 2 Lightning Bolt to the sideboard. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-print">Preferred printing removed for Lightning Bolt.</div>
+      <div role="status" aria-live="polite" id="sr-future">Lightning Bolt will use this printing in future decks.</div>
+      <div role="status" aria-live="polite" id="sr-companion">Lightning Bolt is your companion. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-no-companion">Lightning Bolt is no longer your companion. Undo with ⌘Z.</div>
+      <div role="status" aria-live="polite" id="sr-replace">Removed Lightning Bolt. Add the card that replaces it.</div>
+      <div role="status" aria-live="polite" id="sr-cover-error">The cover of Mono Red could not be changed.</div>
+      <div role="status" aria-live="polite" id="sr-cover-back">The cover could not be put back.</div>
+      <div role="status" aria-live="polite" id="sr-cover-error2">The cover could not be changed. Try again in a moment.</div>
+    </div>
+  `);
+  assert.equal(doc.querySelector('#added').textContent, '已添加 1 张 Lightning Bolt。');
+  assert.equal(doc.querySelector('#sideboard').textContent, '已添加 1 张 Lightning Bolt 到备牌。');
+  assert.equal(doc.querySelector('#removed').textContent, '已移除 1 张 Lightning Bolt。');
+  assert.equal(doc.querySelector('#cover').textContent, '已更换封面。');
+  assert.equal(doc.querySelector('#moved').textContent, '已将 Lightning Bolt 移到主牌。');
+  assert.equal(doc.querySelector('#sr-added').textContent, '已添加 4 张 Lightning Bolt。');
+  assert.equal(doc.querySelector('#sr-sideboard').textContent, '已添加 1 张 Lightning Bolt 到备牌。');
+  assert.equal(doc.querySelector('#sr-added-undo').textContent, '已添加 1 张 Lightning Bolt。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-removed').textContent, '已移除 1 张 Lightning Bolt。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-removed5').textContent, '已移除 5 张 Lightning Bolt。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-removed-ctrl').textContent, '已移除 2 张 Lightning Bolt。可按 Ctrl+Z 撤销。');
+  assert.equal(doc.querySelector('#sr-cover').textContent, '已更换封面。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-cover-of').textContent, '已更换 Mono Red 的封面。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-moved').textContent, '已将 2 张 Lightning Bolt 移到备牌。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-print').textContent, '已取消 Lightning Bolt 的偏好印刷版本。');
+  assert.equal(doc.querySelector('#sr-future').textContent, '今后的套牌将使用 Lightning Bolt 的这个印刷版本。');
+  assert.equal(doc.querySelector('#sr-companion').textContent, 'Lightning Bolt 是你的行侣。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-no-companion').textContent, 'Lightning Bolt 不再是你的行侣。可按 ⌘Z 撤销。');
+  assert.equal(doc.querySelector('#sr-replace').textContent, '已移除 Lightning Bolt。请添加替换它的牌。');
+  assert.equal(doc.querySelector('#sr-cover-error').textContent, '无法更换 Mono Red 的封面。');
+  assert.equal(doc.querySelector('#sr-cover-back').textContent, '无法恢复原来的封面。');
+  assert.equal(doc.querySelector('#sr-cover-error2').textContent, '无法更换封面，请稍后重试。');
+});
+
+test('follow-up audit: game-over prompt, Alpha strike and leave/import dialogs are localized', () => {
+  const { doc } = boot(`
+    <div class="wr-game-root">
+      <p id="question" class="pk-question">You lost the last game, guest_JEq3R0j7. Would you like to play or draw?</p>
+      <span id="spoken" data-testid="decision-spoken">Confirm: You lost the last game, guest_JEq3R0j7. Would you like to play or draw?</span>
+      <span id="decision" data-testid="decision-spoken">Decision: Gray Ogre</span>
+      <button id="alpha"><span id="alpha-label">Alpha strike</span><kbd id="alpha-key">A</kbd></button>
+      <button id="alpha-more"><span id="alpha-more-label">Alpha strike…</span><kbd id="alpha-more-key">A</kbd></button>
+      <div id="log-over">Game over</div>
+      <div id="log-finished">Game finished</div>
+      <div id="mixed-played">Forge AI played Plains</div>
+      <div id="mixed-declared">guest_JEq3R0j7 declared 0 attackers</div>
+    </div>
+    <div role="dialog">
+      <h2 id="replace-title">Replace the deck?</h2>
+      <button id="replace-button">Replace the deck</button>
+    </div>
+    <div role="dialog">
+      <p id="leave">You're still in a game against Forge AI. Concede it to start a new one?</p>
+      <p id="leave-starting">You're still in a game against Forge AI, and it is just starting.</p>
+      <p id="leave-other">You're still in another game. Concede it to start a new one?</p>
+      <p id="leave-finish">You're still in another game. Finish it before starting a new one.</p>
+      <button id="back">Back to my game</button>
+    </div>
+  `);
+  assert.equal(
+    doc.querySelector('#question').textContent,
+    '你输掉了上一局，guest_JEq3R0j7。你想先手还是后手？',
+  );
+  assert.equal(
+    doc.querySelector('#spoken').textContent,
+    '确认：你输掉了上一局，guest_JEq3R0j7。你想先手还是后手？',
+  );
+  assert.equal(doc.querySelector('#decision').textContent, '决策：Gray Ogre');
+  assert.equal(doc.querySelector('#alpha-label').textContent, '全员攻击');
+  assert.equal(doc.querySelector('#alpha-key').textContent, 'A');
+  assert.equal(doc.querySelector('#alpha-more-label').textContent, '全员攻击…');
+  assert.equal(doc.querySelector('#alpha-more-key').textContent, 'A');
+  assert.equal(doc.querySelector('#log-over').textContent, '对局结束');
+  assert.equal(doc.querySelector('#log-finished').textContent, '对局已结束');
+  // Mixed engine log lines are intentionally left to the game engine.
+  assert.equal(doc.querySelector('#mixed-played').textContent, 'Forge AI played Plains');
+  assert.equal(doc.querySelector('#mixed-declared').textContent, 'guest_JEq3R0j7 declared 0 attackers');
+  assert.equal(doc.querySelector('#replace-title').textContent, '替换套牌？');
+  assert.equal(doc.querySelector('#replace-button').textContent, '替换套牌');
+  assert.equal(
+    doc.querySelector('#leave').textContent,
+    '你还在与 Forge AI 的对局中。要认输并开始新对局吗？',
+  );
+  assert.equal(
+    doc.querySelector('#leave-starting').textContent,
+    '你还在与 Forge AI 的对局中，而且对局即将开始。',
+  );
+  assert.equal(doc.querySelector('#leave-other').textContent, '你还在另一场对局中。要认输并开始新对局吗？');
+  assert.equal(doc.querySelector('#leave-finish').textContent, '你还在另一场对局中。请先完成它再开始新对局。');
+  assert.equal(doc.querySelector('#back').textContent, '返回我的对局');
+});
+
 test('disabling localization restores text and attributes, including the play-row aria', () => {
   const { doc, engine } = boot(`
     <div class="match-record-scrim"><h1 id="verdict">Defeat</h1></div>
