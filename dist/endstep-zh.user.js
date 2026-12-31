@@ -1238,7 +1238,9 @@
     '[contenteditable="true"]',
     "[data-es-zh-owned]",
     "[data-es-zh-skip]",
-    '[data-testid^="chat"]',
+    // Chat transcripts are user content, but the button that opens the chat is
+    // part of the interface and keeps its own test id.
+    '[data-testid^="chat"]:not([data-testid="chat-toggle"])',
     '[class*="chat-panel"]',
     '[class*="chat-body"]',
     '[class*="chat-log"]',
@@ -1250,6 +1252,8 @@
     ".es-play-rowbtn"
   ];
   var UI_SKIP_SELECTOR = UI_SKIP_SELECTORS.join(", ");
+  var UI_ATTRIBUTE_ONLY_SELECTORS = [".es-play-rowbtn"];
+  var UI_ATTRIBUTE_ONLY_SELECTOR = UI_ATTRIBUTE_ONLY_SELECTORS.join(", ");
   var UI_ATTRIBUTE_NAMES = ["title", "aria-label", "placeholder"];
   function isInsideOwnUi(node) {
     const element3 = node?.nodeType === 1 ? node : node?.parentElement;
@@ -1257,6 +1261,11 @@
   }
   function isUiSkipElement(element3) {
     return Boolean(element3?.closest?.(UI_SKIP_SELECTOR));
+  }
+  function isUiAttributeOnlyElement(element3) {
+    if (!element3?.matches?.(UI_ATTRIBUTE_ONLY_SELECTOR)) return false;
+    const parent = element3.parentElement;
+    return !parent || !parent.closest(UI_SKIP_SELECTOR);
   }
   function isCardNameSkipped(element3) {
     return Boolean(element3?.closest?.(CARD_NAME_SKIP_SELECTOR));
@@ -4694,7 +4703,11 @@ h3 {
         return;
       }
       if (root.nodeType !== 1) return;
-      if (isInsideOwnUi(root) || root.matches(UI_SKIP_SELECTOR)) return;
+      if (isInsideOwnUi(root)) return;
+      if (root.matches(UI_SKIP_SELECTOR)) {
+        if (isUiAttributeOnlyElement(root)) this.pendingElements.add(root);
+        return;
+      }
       this.pendingElements.add(root);
       const walker = this.document.createTreeWalker(root, 4);
       let node = walker.nextNode();
@@ -4704,7 +4717,8 @@ h3 {
         node = walker.nextNode();
       }
       for (const element3 of root.querySelectorAll("*")) {
-        if (!isInsideOwnUi(element3) && !isUiSkipElement(element3)) {
+        if (isInsideOwnUi(element3)) continue;
+        if (!isUiSkipElement(element3) || isUiAttributeOnlyElement(element3)) {
           this.pendingElements.add(element3);
         }
       }
@@ -4759,8 +4773,11 @@ h3 {
       this.textRecords.set(node, { original: current, applied });
     }
     #translateAttributes(element3) {
-      if (!this.enabled || isUiSkipElement(element3) || isInsideOwnUi(element3)) return;
+      if (!this.enabled || isInsideOwnUi(element3)) return;
+      const attributeOnly = isUiSkipElement(element3) && isUiAttributeOnlyElement(element3);
+      if (isUiSkipElement(element3) && !attributeOnly) return;
       for (const attribute of UI_ATTRIBUTE_NAMES) {
+        if (attributeOnly && attribute !== "aria-label") continue;
         if (!element3.hasAttribute(attribute)) continue;
         const current = element3.getAttribute(attribute) ?? "";
         let records = this.attributeRecords.get(element3);
@@ -4837,6 +4854,7 @@ h3 {
   var HEAD = ".es-head";
   var DECK = [".es-bd", ".es-ed-page", ".es-dl"];
   var SETTINGS = [".es-st-panel", ".es-st", '[class*="es-st-"]'];
+  var RESULT = [GAME, ".match-record-scrim", ".match-record", ".wr-replay-endcard"];
   var FORMAT_NAMES = /* @__PURE__ */ new Map([
     ["pauper", "纯铁"],
     ["modern", "摩登"],
@@ -4930,6 +4948,115 @@ h3 {
   ]);
   function colorName(value) {
     return COLOR_NAMES.get(String(value ?? "").trim().toLowerCase()) ?? value;
+  }
+  function deckName(value) {
+    const source = String(value ?? "");
+    return source === "Untitled" ? "未命名" : source;
+  }
+  function activePlayerName(value) {
+    return value === "You" ? "你" : value;
+  }
+  function activePlayerLabel(value) {
+    const player = activePlayerName(value);
+    return player === "你" ? "当前牌手为你" : `当前牌手为 ${player}`;
+  }
+  var BOT_STYLE_NAMES = /* @__PURE__ */ new Map([
+    ["balanced", "均衡"],
+    ["cautious", "谨慎"],
+    ["reckless", "鲁莽"],
+    ["experimental", "试验性"]
+  ]);
+  function botStyleName(value) {
+    const source = String(value ?? "").trim();
+    return BOT_STYLE_NAMES.get(source.toLowerCase()) ?? source;
+  }
+  function opponentName(value) {
+    const source = String(value ?? "");
+    return source === "Auto-pilot" ? "自动托管" : source;
+  }
+  var HOTKEY_ACTION_NAMES = /* @__PURE__ */ new Map([
+    ["Pass / Confirm", "让过 / 确认"],
+    ["Pass until combat", "让过直到战斗"],
+    ["Pass until end of turn", "让过直到回合结束"],
+    ["Pass until my next turn", "让过直到我的下个回合"],
+    ["Pass until before my turn", "让过到我的回合前"],
+    ["Pass until action or end step", "让过直到有行动或结束步骤"],
+    ["Undo", "撤销"],
+    ["Yield this turn", "本回合让过"],
+    ["Yield continuously", "持续让过"],
+    ["Yield to stack", "对堆叠让过"],
+    ["Alpha Strike", "全员攻击"],
+    ["Clear attackers or blocks", "清除攻击者或阻挡者"],
+    ["Done (attack or blocks)", "完成（攻击或阻挡）"],
+    ["Auto-pay mana", "自动支付法术力"],
+    ["Peek behind prompt", "在提示后查看战场"],
+    ["Inspect hovered card", "查看悬停卡牌"]
+  ]);
+  function hotkeyActionName(value) {
+    const source = String(value ?? "");
+    return HOTKEY_ACTION_NAMES.get(source) ?? source;
+  }
+  var LAYOUT_AREA_NAMES = /* @__PURE__ */ new Map([
+    ["board", "战场"],
+    ["hand", "手牌区"],
+    ["match controls", "对局控制栏"],
+    ["auto-pass shortcuts", "自动让过快捷栏"],
+    ["chat area", "聊天区"],
+    ["log feed", "日志栏"],
+    ["decision surface", "决策面板"],
+    ["opponent's plate", "对手信息栏"],
+    ["your plate", "你的信息栏"],
+    ["phase tracker", "阶段栏"],
+    ["panels", "面板"]
+  ]);
+  function layoutAreaName(value) {
+    const source = String(value ?? "").trim();
+    const simple = LAYOUT_AREA_NAMES.get(source.toLowerCase());
+    if (simple) return simple;
+    const nested = /^(row|column) with (?:the )?(.+)$/.exec(source);
+    if (nested) {
+      const inner = layoutAreaName(nested[2]);
+      if (inner) return `${inner}所在的${nested[1] === "row" ? "行" : "列"}`;
+    }
+    return null;
+  }
+  function resizeBoundaryLabel(first, second) {
+    const left = layoutAreaName(first);
+    const right = layoutAreaName(second);
+    if (!left || !right) return null;
+    return `调整${left}与${right}的大小`;
+  }
+  function playRowTerm(value) {
+    const term = String(value ?? "").trim();
+    let match;
+    if (match = /^Bo(\d+)$/i.exec(term)) return `BO${match[1]}`;
+    if (match = /^Best of (\d+)$/i.exec(term)) return `BO${match[1]}`;
+    if (match = /^(\d+) min clock$/.exec(term)) return `${match[1]} 分钟计时`;
+    if (term === "no clock") return "不设计时";
+    if (match = /^(\d+) seats? open$/.exec(term)) return `剩余 ${match[1]} 个座位`;
+    if (match = /^(\d+) free mulligans?$/.exec(term)) return `${match[1]} 次免费调度`;
+    if (match = /^(\d+) players?$/.exec(term)) return `${match[1]} 名玩家`;
+    if (match = /^(\d+) life$/.exec(term)) return `${match[1]} 点生命`;
+    if (match = /^(\d+) commander damage$/.exec(term)) return `${match[1]} 点指挥官伤害`;
+    if (match = /^(\d+)p$/.exec(term)) return `${match[1]} 人`;
+    if (term === "closed to watchers") return "不开放观战";
+    if (match = /^AI · (.+)$/.exec(term)) return `AI · ${botStyleName(match[1])}`;
+    if (term === "AI") return "AI";
+    if (term === "Dummy") return "假人";
+    return formatName(term);
+  }
+  function playRowAria(match) {
+    const [, table, stakes, formats, host, seated, capacity, rest] = match;
+    const parts = [`加入 ${table}`, stakes === "Ranked" ? "排位" : "休闲"];
+    const formatText = formats.split(/\s*,\s*/).map(playRowTerm).filter(Boolean).join("，");
+    if (formatText) parts.push(formatText);
+    if (host) parts.push(`主办：${host}`);
+    parts.push(`已入座 ${seated}/${capacity}`);
+    if (rest) {
+      const restText = rest.split(/\s*,\s*/).map(playRowTerm).filter(Boolean).join("，");
+      if (restText) parts.push(restText);
+    }
+    return parts.join("，");
   }
   var ZONE_NAMES = /* @__PURE__ */ new Map([
     ["sideboard", "备牌"],
@@ -5695,7 +5822,7 @@ h3 {
     { en: "Top of Library", zh: "牌库顶", where: GAME },
     { en: "Bottom of Library", zh: "牌库底", where: GAME },
     { en: "Card name", zh: "牌名" },
-    { en: "Cards in hand", zh: "手牌数", where: GAME },
+    { en: "Cards in hand", zh: "手牌数", where: RESULT },
     { en: "On the board", zh: "战场上", where: GAME },
     { en: "Priority", zh: "优先权", where: GAME },
     { en: "Your priority", zh: "你的优先权", where: GAME },
@@ -5914,12 +6041,13 @@ h3 {
     { en: "Storm", zh: "风暴", where: GAME },
     { en: "Damage", zh: "伤害", where: GAME },
     { en: "Lethal", zh: "致命", where: GAME },
-    { en: "Life total", zh: "总生命", where: GAME },
-    { en: "Victory", zh: "胜利", where: GAME },
-    { en: "Defeat", zh: "失败", where: GAME },
+    { en: "Life total", zh: "总生命", where: RESULT },
+    { en: "Victory", zh: "胜利", where: RESULT },
+    { en: "Defeat", zh: "失败", where: RESULT },
     { en: "Your attack", zh: "你的攻击", where: GAME },
     { en: "Your blocks", zh: "你的阻挡", where: GAME },
     { en: "Your move", zh: "轮到你行动", where: GAME },
+    { en: "Your move", zh: "轮到你行动", where: '[data-testid="toast"]' },
     { en: "Seeing", zh: "正在查看", where: GAME },
     { en: "Show prompt", zh: "显示提示", where: GAME },
     { en: "Hide prompt", zh: "隐藏提示", where: GAME },
@@ -7626,7 +7754,7 @@ h3 {
       where: PLAY
     },
     {
-      re: /^·\s*(?!\s*(?:ends in \d+ days?|final standings)$)(.+)$/,
+      re: /^·\s*(?!\s*(?:ends in \d+ days?|final standings|in \d+ (?:d|h|min)\b))(.+)$/,
       zh: (match) => `· ${formatName(match[1])}`
     },
     {
@@ -7750,17 +7878,17 @@ h3 {
     },
     {
       re: /^Set format for (.+)$/,
-      zh: (match) => `为 ${match[1]} 设置赛制`,
-      where: ".es-lib-setfmt"
+      zh: (match) => `为 ${deckName(match[1])} 设置赛制`,
+      where: ".es-lib-setfmt, .es-dp-set"
     },
     {
       re: /^Open (.+), (.+)$/,
-      zh: (match) => `打开 ${match[1]}，${match[2] === "no format" ? "未设置赛制" : formatName(match[2])}`,
+      zh: (match) => `打开 ${deckName(match[1])}，${match[2] === "no format" ? "未设置赛制" : formatName(match[2])}`,
       where: ".es-lib-go"
     },
     {
       re: /^More for (.+)$/,
-      zh: (match) => `${match[1]} 的更多操作`,
+      zh: (match) => `${deckName(match[1])} 的更多操作`,
       where: ".es-lib-dots"
     },
     {
@@ -7996,7 +8124,7 @@ h3 {
     },
     {
       re: /^(.+), rename$/,
-      zh: (match) => `重命名 ${match[1]}`,
+      zh: (match) => `重命名 ${deckName(match[1])}`,
       where: ".es-name-btn"
     },
     {
@@ -8081,7 +8209,7 @@ h3 {
     },
     {
       re: /^Your turn, turn (\d+), active player (.+)$/,
-      zh: (match) => `第 ${match[1]} 回合，你的回合，当前牌手为 ${match[2]}`
+      zh: (match) => `第 ${match[1]} 回合，你的回合，${activePlayerLabel(match[2])}`
     },
     {
       re: /^Auto-pass priority until your next combat\. Can be pre-queued while waiting\. \(([^,]+), Esc to cancel\)$/,
@@ -8118,12 +8246,11 @@ h3 {
     },
     {
       re: /^(.+) · (\d+) decks?$/,
-      zh: (match) => `${formatName(match[1])} · ${match[2]} 副套牌`,
-      where: ".es-dp"
+      zh: (match) => `${formatName(match[1])} · ${match[2]} 副套牌`
     },
     {
       re: /^Begin with (.+)$/,
-      zh: (match) => `以 ${match[1]} 开始`
+      zh: (match) => `以 ${deckName(match[1])} 开始`
     },
     {
       re: /^([\d,]+) players?$/,
@@ -8580,6 +8707,249 @@ h3 {
       re: /^(\d+) of (\d+) left to assign\.$/,
       zh: (match) => `还需分配 ${match[1]} 点，共 ${match[2]} 点。`,
       where: '[data-testid="damage-panel"]'
+    },
+    // ── Text-audit regressions: result screen, dialogs, help, logs ───────────
+    { en: "after", zh: "用时", where: ".match-record__caption" },
+    { en: "You'll lose. This can't be undone.", zh: "你将会输掉。此操作无法撤销。" },
+    {
+      en: "Lose this game. The match continues. This can't be undone.",
+      zh: "你将输掉本局，比赛仍会继续。此操作无法撤销。"
+    },
+    {
+      en: "Forfeit the series. Your opponent wins the match. This can't be undone.",
+      zh: "放弃整个系列赛，你的对手将赢得比赛。此操作无法撤销。"
+    },
+    { en: "Enter fullscreen", zh: "进入全屏" },
+    { en: "Exit fullscreen", zh: "退出全屏" },
+    {
+      en: "The keys the game listens for. Rebind the accelerators under Settings → Controls.",
+      zh: "游戏会响应的按键。可在“设置 → 操作”中重新绑定快捷键。"
+    },
+    { en: "Press", zh: "按", where: '[data-testid="shortcuts-overlay"] p' },
+    {
+      en: "any time to open this sheet.",
+      zh: "可随时打开此速查表。",
+      where: '[data-testid="shortcuts-overlay"] p'
+    },
+    { en: "Rebind keys", zh: "重新绑定按键", where: '[data-testid="shortcuts-open-settings"]' },
+    { en: "(+confirm)", zh: "（+确认）", where: '[data-testid="shortcuts-overlay"]' },
+    { en: "(hold)", zh: "（按住）", where: '[data-testid="shortcuts-overlay"]' },
+    { en: "Events", zh: "事件", where: '[data-testid="log-view-events"]' },
+    { en: "Seen cards", zh: "已见卡牌", where: '[data-testid="log-view-cards"]' },
+    { en: "Close chat", zh: "关闭聊天", where: '[data-testid="chat-toggle"]' },
+    // ── Text-audit regressions: tournament timing, deck editor, errors ───────
+    { en: "Today", zh: "今天", where: ".tn-cd-d, .tn-cd-when" },
+    // The tournament format is rendered as adjacent "Bo" and "3" text nodes.
+    { en: "Bo", zh: "BO", where: ".tn-nw" },
+    { en: "Opening the deck…", zh: "正在打开套牌…" },
+    { en: "This deck", zh: "此套牌", where: ".es-ed-empty", tight: true },
+    {
+      en: "The code may be mistyped, or the table may have closed.",
+      zh: "邀请码可能输入有误，或牌桌已关闭。"
+    },
+    { en: "Lobby not found", zh: "未找到牌桌", where: ".es-tbl-go-err" },
+    {
+      en: "Replay files aren't kept after the page reloads. Choose it again to keep watching.",
+      zh: "页面重新加载后不会保留回放文件。请重新选择文件以继续观看。",
+      where: ".empty-ornament"
+    },
+    {
+      en: ". They may have changed their name, or the link is mistaken.",
+      zh: "。对方可能已改名，或链接有误。",
+      where: ".es-pf-missing"
+    },
+    {
+      en: "They may have changed their name, or the link is mistaken.",
+      zh: "对方可能已改名，或链接有误。",
+      where: ".es-pf-missing"
+    },
+    // ── Text-audit regressions: accessible names and announcements ───────────
+    { en: "Choose a date and time", zh: "选择日期和时间" },
+    { en: "Not set", zh: "未设置" },
+    { en: "More for this table", zh: "此牌桌的更多操作", where: ".es-tbl-dots" },
+    { en: "Fan out", zh: "展开", where: "[data-stack-count-chip]" },
+    { en: "Active keyword abilities", zh: "生效的关键词异能", where: ".wr-sigil-col" },
+    {
+      en: "Move the settings panel: arrow keys, Shift for bigger steps",
+      zh: "移动设置面板：方向键，Shift 加大步长",
+      where: ".es-sp-grip"
+    },
+    // ── Text-audit regressions: achievements ─────────────────────────────────
+    { en: "Founding Patron", zh: "创始赞助人" },
+    { en: "Founding Patron Acolyte", zh: "创始赞助人·学徒" },
+    { en: "Founding Patron Mage", zh: "创始赞助人·法师" },
+    { en: "Founding Patron Archmage", zh: "创始赞助人·大法师" },
+    {
+      re: /^(\d+) min clock$/,
+      zh: (match) => `${match[1]} 分钟计时`,
+      where: ".es-play-facts"
+    },
+    {
+      re: /^· in (\d+) d$/,
+      zh: (match) => `· ${match[1]} 天后`,
+      where: ".tn-cd-d"
+    },
+    {
+      re: /^· in (\d+) h(?: (\d+) min)?$/,
+      zh: (match) => `· ${match[1]} 小时${match[2] ? ` ${match[2]} 分钟` : ""}后`,
+      where: ".tn-cd-d"
+    },
+    {
+      re: /^· in (\d+) min$/,
+      zh: (match) => `· ${match[1]} 分钟后`,
+      where: ".tn-cd-d"
+    },
+    {
+      re: /^([\d,]+) cards? imported from your list\.$/,
+      zh: (match) => `已从你的牌表导入 ${match[1]} 张牌。`
+    },
+    {
+      re: /^(Open|Close) chat\. (\d+) unread messages?\.$/,
+      zh: (match) => `${match[1] === "Open" ? "打开" : "关闭"}聊天。${match[2]} 条未读消息。`,
+      where: '[data-testid="chat-toggle"]'
+    },
+    {
+      re: /^Added (\d+) min to (.+)'s clock at table (\d+)\.$/,
+      zh: (match) => `已在 ${match[3]} 号牌桌为 ${match[2]} 的计时增加 ${match[1]} 分钟。`,
+      where: ".es-toast-m"
+    },
+    {
+      re: /^Added (\d+) (.+) to the sideboard\.$/,
+      zh: (match) => `已添加 ${match[1]} 张 ${match[2]} 到备牌。`,
+      where: ".es-toast-m"
+    },
+    {
+      re: /^Added (\d+) (.+)\.$/,
+      zh: (match) => {
+        if (/\bmin to\b|clock at table/.test(match[2])) return match[0];
+        return `已添加 ${match[1]} 张 ${match[2]}。`;
+      },
+      where: ".es-toast-m"
+    },
+    {
+      re: /^Removed (.+)\. Add the card that replaces it\.$/,
+      zh: (match) => `已移除 ${match[1]}。请添加替换它的牌。`,
+      where: ".es-toast-m"
+    },
+    {
+      re: /^Removed (\d+) (.+)\.$/,
+      zh: (match) => `已移除 ${match[1]} 张 ${match[2]}。`,
+      where: ".es-toast-m"
+    },
+    {
+      re: /^Confirm: You have won the coin toss, (.+)\. Would you like to play or draw\?$/,
+      zh: (match) => `确认：你赢得了抛硬币，${match[1]}。你想先手还是后手？`,
+      where: '[data-testid="decision-spoken"]'
+    },
+    {
+      re: /^Opening Hand: Keep this (\d+)-card hand, or mulligan\?$/,
+      zh: (match) => `起手牌：保留这 ${match[1]} 张手牌，还是重新调度？`,
+      where: '[data-testid="decision-spoken"]'
+    },
+    {
+      re: /^Your account: (.+?)(?:, (\d+) updates? since your last visit)?$/,
+      zh: (match) => `你的账户：${match[1]}${match[2] ? `，自上次访问以来有 ${match[2]} 条更新` : ""}`,
+      where: ".es-av-btn"
+    },
+    {
+      re: /^Join (.+?), (Casual|Ranked), (.+?)(?:, hosted by (.+?))?, (\d+) of (\d+) seated(?:, (.+))?$/,
+      zh: playRowAria,
+      where: ".es-play-rowbtn"
+    },
+    {
+      re: /^Opponent's turn, turn (\d+), active player (.+)$/,
+      zh: (match) => `对手回合，第 ${match[1]} 回合，${activePlayerLabel(match[2])}`,
+      where: ".wr-turn-chip"
+    },
+    {
+      re: /^Turn (\d+), (.+)'s turn$/,
+      zh: (match) => `第 ${match[1]} 回合，${match[2]} 的回合`,
+      where: ".gl-turn"
+    },
+    {
+      re: /^Turn (\d+), (.+)’s turn$/,
+      zh: (match) => `第 ${match[1]} 回合，${match[2]} 的回合`,
+      where: ".gl-turn"
+    },
+    {
+      re: /^(.+), not rated yet(?:, best of (\d+))?$/,
+      zh: (match) => `${formatName(match[1])}，尚无评分${match[2] ? `，BO${match[2]}` : ""}`,
+      where: ".es-fx"
+    },
+    {
+      re: /^(.+), you are (provisional|unranked)(?:, best of (\d+))?$/,
+      zh: (match) => `${formatName(match[1])}，你${match[2] === "provisional" ? "暂定" : "未上榜"}${match[3] ? `，BO${match[3]}` : ""}`,
+      where: ".es-fx"
+    },
+    {
+      re: /^(.+), your rank ([\d,]+)(?: of ([\d,]+))?(?:, best of (\d+))?$/,
+      zh: (match) => `${formatName(match[1])}，你的排名 ${match[2]}${match[3] ? `（共 ${match[3]} 人）` : ""}${match[4] ? `，BO${match[4]}` : ""}`,
+      where: ".es-fx"
+    },
+    {
+      re: /^Page (\d+)$/,
+      zh: (match) => `第 ${match[1]} 页`,
+      where: ".es-pg"
+    },
+    {
+      re: /^Join (.+)$/,
+      zh: (match) => `加入 ${match[1]}`,
+      where: ".tn-cd-go, .tn-ev-go"
+    },
+    {
+      re: /^Enter the code to join (.+)$/,
+      zh: (match) => `输入邀请码加入 ${match[1]}`,
+      where: ".tn-cd-go"
+    },
+    {
+      re: /^Your deck: (.+)\. Change$/,
+      zh: (match) => `你的套牌：${deckName(match[1])}。更改`,
+      where: ".es-tbl-deck"
+    },
+    {
+      re: /^Opponent: (.+), (.+)\. Change$/,
+      zh: (match) => `对手：${opponentName(match[1])}，${match[2] === "mirrors your deck" ? "镜像你的套牌" : botStyleName(match[2])}。更改`,
+      where: ".es-tbl-tbtn"
+    },
+    {
+      re: /^Change the key for (.+), now (.+)$/,
+      zh: (match) => `更改“${hotkeyActionName(match[1])}”的按键，当前为 ${match[2]}`,
+      where: ".es-st-key"
+    },
+    {
+      re: /^Press a key for (.+?)\. Escape cancels, Backspace restores the default\.$/,
+      zh: (match) => `请为“${hotkeyActionName(match[1])}”按下新按键。按 Esc 取消，按 Backspace 恢复默认。`,
+      where: ".es-st-key, .es-st-cap"
+    },
+    {
+      re: /^Press a key for (.+?)\. Escape cancels\.$/,
+      zh: (match) => `请为“${hotkeyActionName(match[1])}”按下新按键。按 Esc 取消。`,
+      where: ".es-st-key, .es-st-cap"
+    },
+    {
+      re: /^Resize the (.+) and the (.+)$/,
+      zh: (match) => resizeBoundaryLabel(match[1], match[2]) ?? match[0],
+      where: ".wr-grip"
+    },
+    {
+      re: /^Fan out (\d+) (.+)$/,
+      zh: (match) => `展开 ${match[1]} 张 ${match[2]}`,
+      where: "[data-stack-count-chip]"
+    },
+    {
+      re: /^Stack (\d+) (.+)$/,
+      zh: (match) => `堆叠 ${match[1]} 张 ${match[2]}`,
+      where: "[data-stack-count-chip]"
+    },
+    {
+      re: /^(.+) \((\d+)(?:, (\d+) tapped)?(?:, phased out)?\)$/,
+      zh: (match) => `${match[1]}（共 ${match[2]} 张${match[3] ? `，${match[3]} 张已横置` : ""}${/phased out/.test(match[0]) ? "，已跃离" : ""}）`,
+      where: '[data-stack="true"]'
+    },
+    {
+      re: /^(.+) \(tapped\)$/,
+      zh: (match) => `${match[1]}（已横置）`,
+      where: "[data-stack-slot]"
     }
   ];
   var UI_RULES = rules;

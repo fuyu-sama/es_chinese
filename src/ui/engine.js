@@ -1,6 +1,7 @@
 import {
   UI_ATTRIBUTE_NAMES,
   UI_SKIP_SELECTOR,
+  isUiAttributeOnlyElement,
   isInsideOwnUi,
   isUiSkipElement,
 } from '../cards/selectors.js';
@@ -180,7 +181,11 @@ export class UiLocalizer {
       return;
     }
     if (root.nodeType !== 1) return;
-    if (isInsideOwnUi(root) || root.matches(UI_SKIP_SELECTOR)) return;
+    if (isInsideOwnUi(root)) return;
+    if (root.matches(UI_SKIP_SELECTOR)) {
+      if (isUiAttributeOnlyElement(root)) this.pendingElements.add(root);
+      return;
+    }
     this.pendingElements.add(root);
     const walker = this.document.createTreeWalker(root, 4);
     let node = walker.nextNode();
@@ -190,7 +195,8 @@ export class UiLocalizer {
       node = walker.nextNode();
     }
     for (const element of root.querySelectorAll('*')) {
-      if (!isInsideOwnUi(element) && !isUiSkipElement(element)) {
+      if (isInsideOwnUi(element)) continue;
+      if (!isUiSkipElement(element) || isUiAttributeOnlyElement(element)) {
         this.pendingElements.add(element);
       }
     }
@@ -251,8 +257,13 @@ export class UiLocalizer {
   }
 
   #translateAttributes(element) {
-    if (!this.enabled || isUiSkipElement(element) || isInsideOwnUi(element)) return;
+    if (!this.enabled || isInsideOwnUi(element)) return;
+    const attributeOnly = isUiSkipElement(element) && isUiAttributeOnlyElement(element);
+    if (isUiSkipElement(element) && !attributeOnly) return;
     for (const attribute of UI_ATTRIBUTE_NAMES) {
+      // A skipped element may opt in to its accessible name only; its title
+      // and placeholder can still be user content.
+      if (attributeOnly && attribute !== 'aria-label') continue;
       if (!element.hasAttribute(attribute)) continue;
       const current = element.getAttribute(attribute) ?? '';
       let records = this.attributeRecords.get(element);
