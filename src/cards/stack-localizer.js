@@ -341,15 +341,6 @@ function sameEntries(left, right) {
   return true;
 }
 
-function inlineText(entries) {
-  let text = '';
-  for (const entry of entries ?? []) {
-    if (entry.kind === 'symbol') text += entry.token;
-    else text += entry.node.nodeValue ?? '';
-  }
-  return text;
-}
-
 function entriesText(entries, original = false) {
   let text = '';
   for (const entry of entries ?? []) {
@@ -575,10 +566,10 @@ export class StackLocalizer {
 
   #restoreBodyText(binding) {
     if (binding.abilityMenu) {
-      for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+      for (const state of binding.rows?.values() ?? []) this.#restoreState(state);
       return;
     }
-    for (const state of binding.sourceStates?.values() ?? []) this.#restoreSourceState(state);
+    for (const state of binding.sourceStates?.values() ?? []) this.#restoreState(state);
     this.#restoreBodyEntries(binding, (entry) => entry.kind !== 'name');
     if (
       binding.titleOriginal !== null
@@ -660,7 +651,7 @@ export class StackLocalizer {
       }
       binding.bodyApplied.delete(entry.node);
     }
-    binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+    binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
   }
 
   #processRoot(root) {
@@ -711,7 +702,7 @@ export class StackLocalizer {
   #processAbilityMenu(binding, root) {
     const sourceName = abilityMenuSourceName(root);
     if (binding.nameOriginalName !== sourceName) {
-      for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+      for (const state of binding.rows?.values() ?? []) this.#restoreState(state);
       binding.nameOriginalName = sourceName;
       binding.key = sourceName ? normalizeName(sourceName) : null;
       binding.rows = new Map();
@@ -737,7 +728,7 @@ export class StackLocalizer {
         continue;
       }
       if (!entriesIntact(state.entries, state.applied)) {
-        this.#restoreMenuRow(state);
+        this.#restoreState(state);
         const refreshed = collectBody(body);
         if (!refreshed) continue;
         state.entries = refreshed.entries;
@@ -750,7 +741,7 @@ export class StackLocalizer {
     this.#ensureValue(binding);
   }
 
-  #restoreMenuRow(state) {
+  #restoreState(state) {
     if (!state?.applied) return;
     for (const entry of state.entries ?? []) {
       if (entry.kind === 'symbol') continue;
@@ -774,7 +765,7 @@ export class StackLocalizer {
     binding.body = root;
     binding.titleOriginal = null;
     binding.titleApplied = null;
-    if (binding.body !== root || !sameEntries(binding.bodyEntries, collected.entries)) {
+    if (!sameEntries(binding.bodyEntries, collected.entries)) {
       binding.bodyEntries = collected.entries;
       binding.bodyApplied = null;
       binding.bodyAppliedRendered = null;
@@ -806,7 +797,7 @@ export class StackLocalizer {
       if (node.nodeValue !== next) node.nodeValue = next;
     }
     binding.bodyApplied = new Map(plan.map(({ node, value: next }) => [node, next]));
-    binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+    binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
   }
 
   #abilityTooltipTranslation(original) {
@@ -856,7 +847,7 @@ export class StackLocalizer {
   #applyAbilityMenu(binding, value) {
     if (!binding.rows) return;
     if (!this.translateText) {
-      for (const state of binding.rows.values()) this.#restoreMenuRow(state);
+      for (const state of binding.rows.values()) this.#restoreState(state);
       return;
     }
     for (const state of binding.rows.values()) {
@@ -868,12 +859,12 @@ export class StackLocalizer {
         })
         : null;
       if (!translated) {
-        this.#restoreMenuRow(state);
+        this.#restoreState(state);
         continue;
       }
       const plan = planBodyUpdate(state.entries, translated);
       if (!plan) {
-        this.#restoreMenuRow(state);
+        this.#restoreState(state);
         continue;
       }
       for (const { node, value: next } of plan) {
@@ -906,7 +897,7 @@ export class StackLocalizer {
         continue;
       }
       if (!entriesIntact(state.entries, state.applied)) {
-        this.#restoreSourceState(state);
+        this.#restoreState(state);
         const refreshed = collectPromptBody(element);
         if (!refreshed) continue;
         state.entries = refreshed.entries;
@@ -918,22 +909,10 @@ export class StackLocalizer {
     }
   }
 
-  #restoreSourceState(state) {
-    if (!state?.applied) return;
-    for (const entry of state.entries ?? []) {
-      if (entry.kind === 'symbol') continue;
-      const applied = state.applied.get(entry.node);
-      if (applied !== undefined && entry.node.nodeValue === applied) {
-        entry.node.nodeValue = entry.original;
-      }
-    }
-    state.applied = null;
-  }
-
   #applySources(binding, value) {
     if (!binding.sourceStates) return;
     if (!this.translateText || value?.status !== 'ok') {
-      for (const state of binding.sourceStates.values()) this.#restoreSourceState(state);
+      for (const state of binding.sourceStates.values()) this.#restoreState(state);
       return;
     }
     const sourceName = binding.nameOriginalName ?? '';
@@ -945,7 +924,7 @@ export class StackLocalizer {
         ?? translateAbilityText(value, original, { sourceName });
       const plan = translated ? planBodyUpdate(state.entries, translated) : null;
       if (!plan) {
-        this.#restoreSourceState(state);
+        this.#restoreState(state);
         continue;
       }
       for (const { node, value: next } of plan) {
@@ -1418,7 +1397,7 @@ export class StackLocalizer {
       if (node.nodeValue !== next) node.nodeValue = next;
     }
     binding.bodyApplied = new Map(plan.map(({ node, value: next }) => [node, next]));
-    binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+    binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
     if (
       binding.titleOriginal !== null
       && (binding.body.getAttribute('title') === binding.titleOriginal
@@ -1508,7 +1487,7 @@ export class StackLocalizer {
       if (next !== (entry.original ?? '')) applied.set(entry.node, next);
     }
     binding.bodyApplied = applied.size > 0 ? applied : null;
-    binding.bodyAppliedRendered = inlineText(entries);
+    binding.bodyAppliedRendered = entriesText(entries);
   }
 
   #targetNamesFor(binding) {

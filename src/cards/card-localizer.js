@@ -33,12 +33,6 @@ function cleanDisplayName(value) {
   return isPlausibleCardName(name) ? name : null;
 }
 
-function isOwnNode(node) {
-  if (!node) return false;
-  if (node.nodeType === 1) return Boolean(node.closest?.('[data-es-zh-owned]'));
-  return isInsideOwnUi(node);
-}
-
 /**
  * Card names are translated in place only on dedicated name elements. Rules
  * and type lines are shown in a Shadow DOM panel so endstep's own mana-symbol
@@ -103,7 +97,7 @@ export class CardLocalizer {
         return;
       }
       // Do not attach hover panels to the page's hidden-identity surfaces.
-      if (isOwnNode(surface)) return;
+      if (isInsideOwnUi(surface)) return;
       const name = this.#nameForSurface(surface);
       if (!name) {
         this.#scheduleHide();
@@ -120,7 +114,7 @@ export class CardLocalizer {
       }
       const target = this.#targetElement(event.target);
       const surface = target ? surfaceForNode(target) : null;
-      if (!surface || isOwnNode(surface)) {
+      if (!surface || isInsideOwnUi(surface)) {
         this.#scheduleHide();
         return;
       }
@@ -248,7 +242,7 @@ export class CardLocalizer {
       if (!element.isConnected || !binding.node.isConnected) this.bindings.delete(element);
     }
     if (this.active?.anchorElement && !this.active.anchorElement.isConnected) {
-      this.#hideNow();
+      this.#clearOverlay();
     }
   }
 
@@ -477,13 +471,6 @@ export class CardLocalizer {
     }
   }
 
-  #hideNow() {
-    this.#cancelOpen();
-    this.#cancelHide();
-    if (this.overlay.isOpen()) this.overlay.hide();
-    else this.#onOverlayHidden();
-  }
-
   #clearOverlay() {
     this.#cancelOpen();
     this.#cancelHide();
@@ -618,7 +605,7 @@ export class CardLocalizer {
   }
 
   #scanRoot(root) {
-    if (isOwnNode(root)) return;
+    if (isInsideOwnUi(root)) return;
     if (root.nodeType === 3) {
       const nameElement = nameSurfaceForNode(root);
       if (nameElement) this.#bindNameElement(nameElement);
@@ -629,7 +616,7 @@ export class CardLocalizer {
     if (root.matches(CARD_SURFACE_SELECTOR)) surfaces.push(root);
     for (const element of root.querySelectorAll(CARD_SURFACE_SELECTOR)) surfaces.push(element);
     for (const surface of surfaces) {
-      if (isOwnNode(surface)) continue;
+      if (isInsideOwnUi(surface)) continue;
       // The stack localizer owns card names inside game prompts so it can
       // translate the rules sentence without flattening the name buttons.
       if (isCardNameSkipped(surface)) continue;
@@ -647,7 +634,7 @@ export class CardLocalizer {
   }
 
   #queueRoot(root) {
-    if (!root || isOwnNode(root)) return;
+    if (!root || isInsideOwnUi(root)) return;
     if (root.nodeType === 3) {
       if (nameSurfaceForNode(root)) this.pendingRoots.add(root);
       return;
@@ -679,7 +666,7 @@ export class CardLocalizer {
             this.#queueRoot(node);
             if (
               overlayOpen
-              && !isOwnNode(node)
+              && !isInsideOwnUi(node)
               && (node.matches('[data-variant="anchored"]')
                 || node.querySelector('[data-variant="anchored"]'))
             ) {

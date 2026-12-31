@@ -79,7 +79,6 @@ export class UiLocalizer {
     this.timer = null;
     this.timerKind = null;
     this.observer = null;
-    this.mutations = null;
     const compiled = compileRules(rules);
     this.exact = compiled.exact;
     this.patterns = compiled.patterns;
@@ -145,16 +144,6 @@ export class UiLocalizer {
       if (element.isConnected) this.#translateAttributes(element);
     }
     this.#prune();
-  }
-
-  translateAllNow() {
-    if (!this.enabled) return;
-    this.#collectSubtree(this.document.body);
-    this.flush();
-  }
-
-  get size() {
-    return this.textRecords.size;
   }
 
   #observe(records) {

@@ -89,11 +89,6 @@ export function nameSurfaceForNode(node) {
   return element?.closest?.(CARD_NAME_SELECTOR) ?? null;
 }
 
-export function imageSurfaceForNode(node) {
-  const element = node?.nodeType === 1 ? node : node?.parentElement;
-  return element?.closest?.(CARD_IMAGE_SELECTOR) ?? null;
-}
-
 /**
  * Name lookup order for a hovered/focused card surface. Callers with DOM
  * bindings can supply their own name resolver for already-translated nodes.

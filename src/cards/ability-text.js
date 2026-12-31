@@ -329,12 +329,8 @@ function chineseSelfReferences(text, names) {
     addSelfMatches(matches, text, new RegExp(escapeRegExp(name), 'g'), 'name');
   }
   for (const term of [...CHINESE_SELF_TERMS].sort((left, right) => right.length - left.length)) {
-    const suffix = term === '它'
-      ? '(?<!其)'
-      : term.endsWith('牌')
-        ? '(?![手库名])'
-        : '';
-    addSelfMatches(matches, text, new RegExp(`${term === '它' ? suffix : ''}${escapeRegExp(term)}`, 'g'), 'self');
+    const prefix = term === '它' ? '(?<!其)' : '';
+    addSelfMatches(matches, text, new RegExp(`${prefix}${escapeRegExp(term)}`, 'g'), 'self');
   }
   return orderedNonOverlapping(matches);
 }

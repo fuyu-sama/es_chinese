@@ -26,9 +26,8 @@ function isVisible(element) {
  * replaces the list contents.
  */
 export class MoreMenuIntegration {
-  constructor({ document, window, onOpen }) {
+  constructor({ document, onOpen }) {
     this.document = document;
-    this.window = window;
     this.onOpen = onOpen;
     this.timers = new Set();
     this.started = false;

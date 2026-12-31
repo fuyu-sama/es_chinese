@@ -236,7 +236,6 @@ export class CardSearchAssistant {
     this.active = null;
     this.observer = null;
     this.styleElement = null;
-    this.positionTimer = null;
 
     this.handleInput = this.#handleInput.bind(this);
     this.handleCompositionStart = this.#handleCompositionStart.bind(this);
@@ -305,10 +304,6 @@ export class CardSearchAssistant {
     this.window.removeEventListener('resize', this.handleViewportChange);
     this.observer?.disconnect();
     this.observer = null;
-    if (this.positionTimer !== null) {
-      this.window.clearTimeout(this.positionTimer);
-      this.positionTimer = null;
-    }
     this.styleElement?.remove();
     this.styleElement = null;
     this.controllersByInput = new WeakMap();
@@ -954,16 +949,6 @@ export class CardSearchAssistant {
       );
     }
     controller.host.style.top = `${top}px`;
-  }
-
-  #schedulePosition() {
-    if (!this.started || this.positionTimer !== null) return;
-    this.positionTimer = this.window.setTimeout(() => {
-      this.positionTimer = null;
-      for (const controller of this.controllers) {
-        if (controller.host && !controller.host.hidden) this.#position(controller);
-      }
-    }, 0);
   }
 
   #handleViewportChange() {

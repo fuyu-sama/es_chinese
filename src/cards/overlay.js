@@ -306,18 +306,6 @@ export class CardOverlay {
     this.reposition();
   }
 
-  setLoading(name) {
-    if (!this.current || this.current.name !== name) return;
-    this.#renderHeader(name);
-    const body = element(this.document, 'div', 'body');
-    const status = element(this.document, 'p', 'status', '正在向 mtgch 获取中文译文…');
-    status.setAttribute('role', 'status');
-    body.append(status);
-    this.#renderFooter(body);
-    this.#replaceBody(body);
-    this.reposition();
-  }
-
   hide() {
     if (!this.current) return;
     this.current = null;

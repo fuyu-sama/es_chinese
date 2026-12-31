@@ -49,10 +49,6 @@ function managerFunction(name) {
   return modernFunction(name);
 }
 
-export function hasGmValueStorage() {
-  return Boolean(managerFunction('GM_getValue') && managerFunction('GM_setValue'));
-}
-
 export function hasGmXhr() {
   return Boolean(managerFunction('GM_xmlhttpRequest'));
 }

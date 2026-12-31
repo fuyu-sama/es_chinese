@@ -116,7 +116,6 @@ export const CARD_SEARCH_SELECTORS = {
   comboCountContext: '.es-ed-add',
   comboList: '.es-cn-list',
   comboOption: '.es-cn-opt',
-  comboNote: '.es-cn-note',
   commanderInput: '#commander-search-input',
   commanderRoot: '.flex-1',
   commanderList: '#commander-search-listbox',
@@ -174,10 +173,6 @@ export function isUiAttributeOnlyElement(element) {
   if (!element?.matches?.(UI_ATTRIBUTE_ONLY_SELECTOR)) return false;
   const parent = element.parentElement;
   return !parent || !parent.closest(UI_SKIP_SELECTOR);
-}
-
-export function isCardNameSurface(element) {
-  return Boolean(element?.closest?.(CARD_NAME_SELECTOR));
 }
 
 export function isCardNameSkipped(element) {

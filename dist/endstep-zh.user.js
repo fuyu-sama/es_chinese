@@ -1221,7 +1221,6 @@
     comboCountContext: ".es-ed-add",
     comboList: ".es-cn-list",
     comboOption: ".es-cn-opt",
-    comboNote: ".es-cn-note",
     commanderInput: "#commander-search-input",
     commanderRoot: ".flex-1",
     commanderList: "#commander-search-listbox",
@@ -1625,17 +1624,6 @@ h3 {
       this.#renderHeader(name, value);
       const body = element(this.document, "div", "body");
       this.#renderValue(body, name, value);
-      this.#renderFooter(body);
-      this.#replaceBody(body);
-      this.reposition();
-    }
-    setLoading(name) {
-      if (!this.current || this.current.name !== name) return;
-      this.#renderHeader(name);
-      const body = element(this.document, "div", "body");
-      const status = element(this.document, "p", "status", "正在向 mtgch 获取中文译文…");
-      status.setAttribute("role", "status");
-      body.append(status);
       this.#renderFooter(body);
       this.#replaceBody(body);
       this.reposition();
@@ -2062,11 +2050,6 @@ h3 {
     const name = String(value ?? "").replace(/\s+/g, " ").trim();
     return isPlausibleCardName(name) ? name : null;
   }
-  function isOwnNode(node) {
-    if (!node) return false;
-    if (node.nodeType === 1) return Boolean(node.closest?.("[data-es-zh-owned]"));
-    return isInsideOwnUi(node);
-  }
   var CardLocalizer = class {
     constructor({
       catalog,
@@ -2122,7 +2105,7 @@ h3 {
           this.#scheduleHide();
           return;
         }
-        if (isOwnNode(surface)) return;
+        if (isInsideOwnUi(surface)) return;
         const name = this.#nameForSurface(surface);
         if (!name) {
           this.#scheduleHide();
@@ -2138,7 +2121,7 @@ h3 {
         }
         const target = this.#targetElement(event.target);
         const surface = target ? surfaceForNode(target) : null;
-        if (!surface || isOwnNode(surface)) {
+        if (!surface || isInsideOwnUi(surface)) {
           this.#scheduleHide();
           return;
         }
@@ -2257,7 +2240,7 @@ h3 {
         if (!element3.isConnected || !binding.node.isConnected) this.bindings.delete(element3);
       }
       if (this.active?.anchorElement && !this.active.anchorElement.isConnected) {
-        this.#hideNow();
+        this.#clearOverlay();
       }
     }
     /** Re-fetch current names after the caller has cleared the catalog cache. */
@@ -2468,12 +2451,6 @@ h3 {
         this.previewAnchorTimer = null;
       }
     }
-    #hideNow() {
-      this.#cancelOpen();
-      this.#cancelHide();
-      if (this.overlay.isOpen()) this.overlay.hide();
-      else this.#onOverlayHidden();
-    }
     #clearOverlay() {
       this.#cancelOpen();
       this.#cancelHide();
@@ -2596,7 +2573,7 @@ h3 {
       }
     }
     #scanRoot(root) {
-      if (isOwnNode(root)) return;
+      if (isInsideOwnUi(root)) return;
       if (root.nodeType === 3) {
         const nameElement = nameSurfaceForNode(root);
         if (nameElement) this.#bindNameElement(nameElement);
@@ -2607,7 +2584,7 @@ h3 {
       if (root.matches(CARD_SURFACE_SELECTOR)) surfaces.push(root);
       for (const element3 of root.querySelectorAll(CARD_SURFACE_SELECTOR)) surfaces.push(element3);
       for (const surface of surfaces) {
-        if (isOwnNode(surface)) continue;
+        if (isInsideOwnUi(surface)) continue;
         if (isCardNameSkipped(surface)) continue;
         if (surface.matches(CARD_NAME_SELECTOR)) {
           this.#bindNameElement(surface);
@@ -2622,7 +2599,7 @@ h3 {
       }
     }
     #queueRoot(root) {
-      if (!root || isOwnNode(root)) return;
+      if (!root || isInsideOwnUi(root)) return;
       if (root.nodeType === 3) {
         if (nameSurfaceForNode(root)) this.pendingRoots.add(root);
         return;
@@ -2651,7 +2628,7 @@ h3 {
               if (nameSurfaceForNode(node)) this.pendingRoots.add(node);
             } else if (node.nodeType === 1) {
               this.#queueRoot(node);
-              if (overlayOpen && !isOwnNode(node) && (node.matches('[data-variant="anchored"]') || node.querySelector('[data-variant="anchored"]'))) {
+              if (overlayOpen && !isInsideOwnUi(node) && (node.matches('[data-variant="anchored"]') || node.querySelector('[data-variant="anchored"]'))) {
                 sitePreviewChanged = true;
               }
             }
@@ -2943,8 +2920,8 @@ h3 {
       addSelfMatches(matches, text, new RegExp(escapeRegExp(name), "g"), "name");
     }
     for (const term of [...CHINESE_SELF_TERMS].sort((left, right) => right.length - left.length)) {
-      const suffix = term === "它" ? "(?<!其)" : term.endsWith("牌") ? "(?![手库名])" : "";
-      addSelfMatches(matches, text, new RegExp(`${term === "它" ? suffix : ""}${escapeRegExp(term)}`, "g"), "self");
+      const prefix = term === "它" ? "(?<!其)" : "";
+      addSelfMatches(matches, text, new RegExp(`${prefix}${escapeRegExp(term)}`, "g"), "self");
     }
     return orderedNonOverlapping(matches);
   }
@@ -3407,14 +3384,6 @@ h3 {
     }
     return true;
   }
-  function inlineText(entries) {
-    let text = "";
-    for (const entry of entries ?? []) {
-      if (entry.kind === "symbol") text += entry.token;
-      else text += entry.node.nodeValue ?? "";
-    }
-    return text;
-  }
   function entriesText(entries, original = false) {
     let text = "";
     for (const entry of entries ?? []) {
@@ -3605,10 +3574,10 @@ h3 {
     }
     #restoreBodyText(binding) {
       if (binding.abilityMenu) {
-        for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+        for (const state of binding.rows?.values() ?? []) this.#restoreState(state);
         return;
       }
-      for (const state of binding.sourceStates?.values() ?? []) this.#restoreSourceState(state);
+      for (const state of binding.sourceStates?.values() ?? []) this.#restoreState(state);
       this.#restoreBodyEntries(binding, (entry) => entry.kind !== "name");
       if (binding.titleOriginal !== null && binding.body && binding.body.getAttribute("title") === binding.titleApplied) {
         binding.body.setAttribute("title", binding.titleOriginal);
@@ -3676,7 +3645,7 @@ h3 {
         }
         binding.bodyApplied.delete(entry.node);
       }
-      binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+      binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
     }
     #processRoot(root) {
       const spellDescription = root.matches(STACK_SPELL_DESCRIPTION_SELECTOR);
@@ -3725,7 +3694,7 @@ h3 {
     #processAbilityMenu(binding, root) {
       const sourceName = abilityMenuSourceName(root);
       if (binding.nameOriginalName !== sourceName) {
-        for (const state of binding.rows?.values() ?? []) this.#restoreMenuRow(state);
+        for (const state of binding.rows?.values() ?? []) this.#restoreState(state);
         binding.nameOriginalName = sourceName;
         binding.key = sourceName ? normalizeName(sourceName) : null;
         binding.rows = /* @__PURE__ */ new Map();
@@ -3751,7 +3720,7 @@ h3 {
           continue;
         }
         if (!entriesIntact(state.entries, state.applied)) {
-          this.#restoreMenuRow(state);
+          this.#restoreState(state);
           const refreshed = collectBody(body);
           if (!refreshed) continue;
           state.entries = refreshed.entries;
@@ -3763,7 +3732,7 @@ h3 {
       }
       this.#ensureValue(binding);
     }
-    #restoreMenuRow(state) {
+    #restoreState(state) {
       if (!state?.applied) return;
       for (const entry of state.entries ?? []) {
         if (entry.kind === "symbol") continue;
@@ -3786,7 +3755,7 @@ h3 {
       binding.body = root;
       binding.titleOriginal = null;
       binding.titleApplied = null;
-      if (binding.body !== root || !sameEntries(binding.bodyEntries, collected.entries)) {
+      if (!sameEntries(binding.bodyEntries, collected.entries)) {
         binding.bodyEntries = collected.entries;
         binding.bodyApplied = null;
         binding.bodyAppliedRendered = null;
@@ -3817,7 +3786,7 @@ h3 {
         if (node.nodeValue !== next) node.nodeValue = next;
       }
       binding.bodyApplied = new Map(plan.map(({ node, value: next }) => [node, next]));
-      binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+      binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
     }
     #abilityTooltipTranslation(original) {
       const wanted = abilityLineKey(original);
@@ -3862,7 +3831,7 @@ h3 {
     #applyAbilityMenu(binding, value) {
       if (!binding.rows) return;
       if (!this.translateText) {
-        for (const state of binding.rows.values()) this.#restoreMenuRow(state);
+        for (const state of binding.rows.values()) this.#restoreState(state);
         return;
       }
       for (const state of binding.rows.values()) {
@@ -3872,12 +3841,12 @@ h3 {
           sourceName: binding.nameOriginalName ?? ""
         }) : null;
         if (!translated) {
-          this.#restoreMenuRow(state);
+          this.#restoreState(state);
           continue;
         }
         const plan = planBodyUpdate(state.entries, translated);
         if (!plan) {
-          this.#restoreMenuRow(state);
+          this.#restoreState(state);
           continue;
         }
         for (const { node, value: next } of plan) {
@@ -3909,7 +3878,7 @@ h3 {
           continue;
         }
         if (!entriesIntact(state.entries, state.applied)) {
-          this.#restoreSourceState(state);
+          this.#restoreState(state);
           const refreshed = collectPromptBody(element3);
           if (!refreshed) continue;
           state.entries = refreshed.entries;
@@ -3920,21 +3889,10 @@ h3 {
         if (!element3.isConnected || !seen.has(element3)) states.delete(element3);
       }
     }
-    #restoreSourceState(state) {
-      if (!state?.applied) return;
-      for (const entry of state.entries ?? []) {
-        if (entry.kind === "symbol") continue;
-        const applied = state.applied.get(entry.node);
-        if (applied !== void 0 && entry.node.nodeValue === applied) {
-          entry.node.nodeValue = entry.original;
-        }
-      }
-      state.applied = null;
-    }
     #applySources(binding, value) {
       if (!binding.sourceStates) return;
       if (!this.translateText || value?.status !== "ok") {
-        for (const state of binding.sourceStates.values()) this.#restoreSourceState(state);
+        for (const state of binding.sourceStates.values()) this.#restoreState(state);
         return;
       }
       const sourceName = binding.nameOriginalName ?? "";
@@ -3945,7 +3903,7 @@ h3 {
         const translated = translatePromptText(value, original, { sourceName }) ?? translateAbilityText(value, original, { sourceName });
         const plan = translated ? planBodyUpdate(state.entries, translated) : null;
         if (!plan) {
-          this.#restoreSourceState(state);
+          this.#restoreState(state);
           continue;
         }
         for (const { node, value: next } of plan) {
@@ -4358,7 +4316,7 @@ h3 {
         if (node.nodeValue !== next) node.nodeValue = next;
       }
       binding.bodyApplied = new Map(plan.map(({ node, value: next }) => [node, next]));
-      binding.bodyAppliedRendered = inlineText(binding.bodyEntries);
+      binding.bodyAppliedRendered = entriesText(binding.bodyEntries);
       if (binding.titleOriginal !== null && (binding.body.getAttribute("title") === binding.titleOriginal || binding.body.getAttribute("title") === binding.titleApplied)) {
         binding.body.setAttribute("title", translated);
         binding.titleApplied = translated;
@@ -4431,7 +4389,7 @@ h3 {
         if (next !== (entry.original ?? "")) applied.set(entry.node, next);
       }
       binding.bodyApplied = applied.size > 0 ? applied : null;
-      binding.bodyAppliedRendered = inlineText(entries);
+      binding.bodyAppliedRendered = entriesText(entries);
     }
     #targetNamesFor(binding) {
       const names = [];
@@ -4611,7 +4569,6 @@ h3 {
       this.timer = null;
       this.timerKind = null;
       this.observer = null;
-      this.mutations = null;
       const compiled = compileRules(rules2);
       this.exact = compiled.exact;
       this.patterns = compiled.patterns;
@@ -4671,14 +4628,6 @@ h3 {
         if (element3.isConnected) this.#translateAttributes(element3);
       }
       this.#prune();
-    }
-    translateAllNow() {
-      if (!this.enabled) return;
-      this.#collectSubtree(this.document.body);
-      this.flush();
-    }
-    get size() {
-      return this.textRecords.size;
     }
     #observe(records) {
       if (!this.enabled) return;
@@ -5624,7 +5573,6 @@ h3 {
     { en: "None yet", zh: "暂无" },
     { en: "Nothing to build", zh: "没有可组建的牌池" },
     { en: "Empty pile", zh: "空牌堆" },
-    { en: "No grouping", zh: "不分组" },
     { en: "One more", zh: "增加一张" },
     { en: "One fewer", zh: "减少一张" },
     { en: "Add", zh: "添加" },
@@ -5634,7 +5582,6 @@ h3 {
     { en: "Move all", zh: "全部移动" },
     { en: "To sideboard", zh: "移到备牌" },
     { en: "To the deck", zh: "移到主牌" },
-    { en: "Main", zh: "主牌", where: DECK },
     { en: "Side", zh: "备牌", where: DECK },
     { en: "Sideboard", zh: "备牌" },
     { en: "Deck", zh: "套牌" },
@@ -5680,8 +5627,6 @@ h3 {
     { en: "Type", zh: "类别" },
     { en: "Cards", zh: "卡牌" },
     { en: "Card", zh: "卡牌" },
-    { en: "Deck submitted", zh: "套牌已提交" },
-    { en: "Save deck", zh: "保存套牌" },
     { en: "Failed to save deck", zh: "保存套牌失败" },
     { en: "Failed to submit deck", zh: "提交套牌失败" },
     { en: "Failed to load pool", zh: "加载牌池失败" },
@@ -6005,8 +5950,6 @@ h3 {
     { en: "Kept", zh: "已保留", where: GAME },
     { en: "On the play", zh: "先手", where: GAME },
     { en: "On the draw", zh: "后手", where: GAME },
-    { en: "You are on the play", zh: "你先手", where: GAME },
-    { en: "You are on the draw", zh: "你后手", where: GAME },
     { en: "Between games", zh: "对局之间", where: GAME },
     { en: "Sideboarding for game", zh: "正在调整备牌，准备下一局", where: GAME },
     // ── Game: actions and prompts ─────────────────────────────────────────────
@@ -6025,7 +5968,6 @@ h3 {
     { en: "Castable only", zh: "仅可施放", where: GAME },
     { en: "Show castable cards only", zh: "仅显示可施放的牌", where: GAME },
     { en: "Tap", zh: "横置", where: GAME },
-    { en: "Untap", zh: "重置", where: GAME },
     { en: "Pay", zh: "支付", where: GAME },
     { en: "Pay mana", zh: "支付法术力", where: GAME },
     { en: "Pay Mana", zh: "支付法术力", where: GAME },
@@ -6033,7 +5975,6 @@ h3 {
     { en: "Discard", zh: "弃牌", where: GAME },
     { en: "Sacrifice", zh: "牺牲", where: GAME },
     { en: "Destroy", zh: "消灭", where: GAME },
-    { en: "Exile", zh: "放逐", where: GAME },
     { en: "Reveal", zh: "展示", where: GAME },
     { en: "Shuffle", zh: "洗牌", where: GAME },
     { en: "SHUFFLE", zh: "洗牌", where: GAME },
@@ -6063,13 +6004,10 @@ h3 {
     { en: "Hold", zh: "暂缓", where: GAME },
     { en: "Skip", zh: "跳过" },
     { en: "Stop", zh: "停止", where: GAME },
-    { en: "Add", zh: "添加", where: GAME },
-    { en: "Remove", zh: "移除", where: GAME },
     { en: "Choose targets", zh: "选择目标", where: GAME },
     { en: "Choose cards", zh: "选择牌", where: GAME },
     { en: "Choose a pile", zh: "选择一叠", where: GAME },
     { en: "Choose a type", zh: "选择类别", where: GAME },
-    { en: "Choose", zh: "选择", where: GAME },
     { en: "Name a card", zh: "指定一张牌的牌名", where: GAME },
     { en: "Name it", zh: "确认名称", where: GAME },
     { en: "Done", zh: "完成", where: GAME },
@@ -6123,7 +6061,6 @@ h3 {
     { en: "More actions", zh: "更多操作", where: GAME },
     { en: "Whole log", zh: "完整日志" },
     { en: "No events yet", zh: "暂无事件" },
-    { en: "No events yet", zh: "暂无事件", where: GAME },
     { en: "The battlefield is empty.", zh: "战场为空。", where: GAME },
     { en: "No matches", zh: "没有对局" },
     { en: "No result", zh: "无结果" },
@@ -6163,11 +6100,8 @@ h3 {
     { en: "Custom", zh: "自定义" },
     { en: "Search cards by name or type", zh: "按牌名或类别搜索卡牌" },
     { en: "Search cards", zh: "搜索卡牌" },
-    { en: "Search", zh: "搜索" },
     // ── Shared labels for generated interface text ────────────────────────────
     { en: "Name", zh: "名称" },
-    { en: "Art", zh: "插画" },
-    { en: "Type", zh: "类别" },
     { en: "Ability", zh: "异能" },
     { en: "Activated ability", zh: "起动式异能" },
     { en: "Activated Ability", zh: "起动式异能" },
@@ -6184,12 +6118,8 @@ h3 {
     { en: "No ability text", zh: "无异能文本" },
     { en: "No card highlighted", zh: "未高亮任何牌" },
     { en: "No place further", zh: "无法再移动" },
-    { en: "Close", zh: "关闭" },
-    { en: "Show", zh: "显示" },
-    { en: "Hide", zh: "隐藏" },
     { en: "Help", zh: "帮助" },
     { en: "About", zh: "关于" },
-    { en: "Copy", zh: "复制" },
     { en: "Share", zh: "分享" },
     { en: "Install", zh: "安装" },
     { en: "Installed", zh: "已安装" },
@@ -6197,7 +6127,6 @@ h3 {
     { en: "How to install", zh: "安装方法" },
     { en: "Download", zh: "下载" },
     { en: "Upload", zh: "上传" },
-    { en: "Name", zh: "名称" },
     // ── Supplemental labels found in live-page audits ─────────────────────────
     { en: "More", zh: "更多", where: ".es-nav-more" },
     { en: "More pages", zh: "更多页面" },
@@ -6251,7 +6180,6 @@ h3 {
     { en: "A copy of your data", zh: "你的数据副本" },
     { en: "Ask through Report a problem.", zh: "请通过“报告问题”提出请求。" },
     { en: "Removes your account for good. Other players keep their match history with you.", zh: "永久删除你的账户。其他玩家仍会保留与你对局的记录。" },
-    { en: "Blocked players", zh: "已屏蔽玩家" },
     { en: "Not installed", zh: "未安装" },
     { en: "Allowed", zh: "已允许" },
     { en: "Blocked", zh: "已阻止" },
@@ -6449,8 +6377,6 @@ h3 {
     { en: "Enable", zh: "开启" },
     { en: "Not now", zh: "暂不" },
     { en: "Enable notifications", zh: "启用通知" },
-    { en: "Hide", zh: "隐藏", where: ".es-sp" },
-    { en: "Show", zh: "显示", where: ".es-sp" },
     { en: "Go Home", zh: "返回首页" },
     { en: "Go to the home page", zh: "前往首页" },
     { en: "Reload", zh: "重新加载" },
@@ -6655,17 +6581,12 @@ h3 {
     { en: "Settings are locked", zh: "设置已锁定" },
     { en: "This event is under way, so its settings can no longer be edited.", zh: "赛事已开始，因此无法再修改设置。" },
     { en: "Create tournament", zh: "创建赛事" },
-    { en: "Name", zh: "名称", where: ".tn-fm" },
-    { en: "Format", zh: "赛制", where: ".tn-fm" },
     { en: "One game", zh: "BO1", where: ".tn-fm" },
     { en: "Best of three", zh: "BO3", where: ".tn-fm" },
-    { en: "Yes", zh: "是", where: ".tn-fm" },
-    { en: "No", zh: "否", where: ".tn-fm" },
     { en: "players", zh: "名玩家", where: ".tn-fm" },
     { en: "Minutes", zh: "分钟", where: ".tn-fm" },
     { en: "player", zh: "玩家", where: ".tn-fm" },
     // ── Live-page audit: match history and replays ─────────────────────────────
-    { en: "Loading your replays…", zh: "正在加载你的回放…" },
     { en: "Replays aren't available yet.", zh: "回放功能尚未开放。" },
     { en: "Replays couldn't be loaded.", zh: "无法加载回放。" },
     { en: "Your matches couldn't be read just now.", zh: "暂时无法读取你的对局。" },
@@ -6753,9 +6674,7 @@ h3 {
     { en: "Message", zh: "发消息" },
     { en: "Rated matches", zh: "计分对局" },
     { en: "Win streak", zh: "连胜" },
-    { en: "Record · win rate", zh: "战绩 · 胜率" },
     { en: "best", zh: "最高" },
-    { en: "Loading the standings…", zh: "正在加载排名…" },
     { en: "The standings couldn't be read just now. The record above is unaffected.", zh: "暂时无法读取排名，但不影响上方战绩。" },
     { en: "No rated matches this season. Ten rated matches against five different opponents with match history place you on a ladder, and a rated match every 30 days keeps you there.", zh: "本赛季尚无计分对局。与至少五名不同对手完成十场计分对局并留下对局记录即可登上天梯；每 30 天进行一场计分对局即可留在天梯上。" },
     { en: "This player hasn't played a rated match this season.", zh: "此玩家本赛季尚未进行计分对局。" },
@@ -6766,7 +6685,6 @@ h3 {
     { en: "Recent matches", zh: "最近对局" },
     { en: "Your recent matches couldn't be read just now.", zh: "暂时无法读取你的最近对局。" },
     { en: "Tournament results", zh: "赛事成绩" },
-    { en: "Loading the results…", zh: "正在加载成绩…" },
     { en: "Tournament results couldn't be read just now.", zh: "暂时无法读取赛事成绩。" },
     { en: "Your finishes appear here once you complete a tournament.", zh: "完成赛事后，你的最终成绩会显示在这里。" },
     { en: "This player hasn't finished a tournament yet.", zh: "此玩家尚未完成任何赛事。" },
@@ -6866,7 +6784,6 @@ h3 {
     { en: ", your table stays open and you keep hosting it", zh: "，你的牌桌会保持开放，你仍为房主" },
     { en: ", you keep your seat at this one", zh: "，你会保留此牌桌的座位" },
     { en: "Ready", zh: "已准备" },
-    { en: "Not ready", zh: "未准备" },
     { en: "Copy your deck · pick another", zh: "复制你的套牌 · 另行选择" },
     // ── Live-page audit: shared notices, invites and friend panels ─────────────
     { en: "Your table is ready.", zh: "你的牌桌已就绪。" },
@@ -6906,7 +6823,6 @@ h3 {
     { en: "No games in progress.", zh: "没有进行中的对局。" },
     { en: "No open tables.", zh: "没有公开牌桌。" },
     { en: "No games match.", zh: "没有匹配的对局。" },
-    { en: "No table talk yet.", zh: "尚无牌桌消息。" },
     { en: "An error occurred. Please try again.", zh: "发生错误，请重试。" },
     // ── Live-page audit: friends, chat, reports and sign-in dialogs ────────────
     { en: "Add by username", zh: "按用户名添加" },
@@ -6941,7 +6857,6 @@ h3 {
     { en: "Your message", zh: "你的消息" },
     { en: "Reply", zh: "回复" },
     { en: "Copy text", zh: "复制文本" },
-    { en: "Remove friend", zh: "移除好友" },
     { en: "Show password", zh: "显示密码" },
     { en: "Hide password", zh: "隐藏密码" },
     { en: "Type your username.", zh: "请输入用户名。" },
@@ -6975,8 +6890,6 @@ h3 {
     { en: "vs AI", zh: "对战 AI" },
     { en: "Nothing of yours is in progress.", zh: "你没有进行中的内容。" },
     { en: "Nothing of yours matches.", zh: "没有匹配你的内容。" },
-    { en: "Nothing of yours is in progress.", zh: "你没有进行中的内容。" },
-    { en: "Nothing of yours matches.", zh: "没有匹配你的内容。" },
     { en: "Tick to queue a format now. Pin it to keep it on Play.", zh: "勾选即可加入该赛制的队列，固定后它会一直显示在对战页。" },
     { en: "Same as the others:", zh: "与其他赛制相同：" },
     { en: "Length and stakes for this format", zh: "此赛制的用时与计分方式" },
@@ -6992,7 +6905,6 @@ h3 {
     { en: "We couldn't confirm that game ended, so nothing new was started.", zh: "无法确认上一场对局已结束，因此没有开始新对局。" },
     { en: "We couldn't reach the server, so nothing new was started.", zh: "无法连接服务器，因此没有开始新对局。" },
     { en: "Still in a game", zh: "仍在对局中" },
-    { en: "Leave game", zh: "离开对局" },
     { en: "request", zh: "个请求" },
     { en: "requests", zh: "个请求" },
     { en: "Watch game", zh: "观看对局" },
@@ -7026,8 +6938,6 @@ h3 {
     { en: "Shown when the event ends. You and your staff always see every list.", zh: "赛事结束时公开。你和工作人员始终可以看到全部牌表。" },
     { en: ". Players see them in theirs.", zh: "。其他玩家会看到自己时区的当地时间。" },
     { en: "A rated match counts when both players were already established on that ladder this season: at least 10 rated matches, not counting agreed draws, against at least 5 different opponents, and on a season using the original rating rules, a settled rating as well. It is the leaderboard's earlier placement bar, which counted every opponent rather than only established ones, without its requirement to have played recently.", zh: "双方都已在本赛季该天梯上建立资格时，这场计分对局才会计入：双方各自完成至少 10 场计分对局（不含双方约和）、对阵至少 5 名不同对手；如果赛季使用原始评分规则，还需已获得稳定评分。这是排行榜此前采用的入榜门槛：计入所有对手，而不只限于已建立资格的对手，同时不要求近期进行过对局。" },
-    { en: "Your message", zh: "你的消息" },
-    { en: "Reply", zh: "回复" },
     // ── Live-page audit: settings help and device permissions ──────────────────
     { en: "Allow pop-ups", zh: "允许弹出窗口" },
     { en: "Alerts show inside Endstep. Allow pop-ups to get them on another tab too.", zh: "提醒会在 Endstep 内显示。允许弹出窗口后，其他标签页也能收到提醒。" },
@@ -7120,7 +7030,6 @@ h3 {
     { en: "The game froze, so this match isn't counted.", zh: "游戏卡死，因此此场对局不计入。" },
     { en: "drew after", zh: "战平，用时" },
     { en: "The match was drawn after", zh: "比赛战平，用时" },
-    { en: "Final turn", zh: "最终回合" },
     { en: "You and", zh: "你和" },
     { en: "You wrest the match from", zh: "你夺走了比赛的胜利，对手是" },
     { en: "You take the match after", zh: "你赢得比赛，用时" },
@@ -7300,7 +7209,6 @@ h3 {
     { en: "Ties break on OMW%, then GW%, then OGW%, each opponent counted as at least 33%.", zh: "同分时依次比较 OMW%、GW%、OGW%，每位对手按至少 33% 计算。" },
     { en: "Bracket", zh: "淘汰赛对阵" },
     { en: "Champion", zh: "冠军" },
-    { en: "Hide your recent reports", zh: "隐藏你的近期举报" },
     { en: "Can’t reach the live game connection. A browser extension, ad-blocker, or network proxy may be blocking WebSockets — or the server may be briefly unavailable.", zh: "无法连接实时对局服务。浏览器扩展、广告拦截器或网络代理可能拦截了 WebSocket，也可能只是服务器暂时不可用。" },
     { en: "Try disabling shields for endstep.cc, or a different browser or network.", zh: "可以尝试关闭 endstep.cc 的防护，或换用其他浏览器或网络。" },
     { en: "Too many Endstep tabs are connected. Close another tab to make room. This tab will retry automatically.", zh: "连接的 Endstep 标签页过多。请关闭另一个标签页以腾出位置，此标签页会自动重试。" },
@@ -7316,15 +7224,12 @@ h3 {
     { en: "Mull to Four", zh: "调度到四张" },
     { en: "Hours played", zh: "游玩时长" },
     { en: "Time spent in games of any kind.", zh: "参加各类对局的总时长。" },
-    { en: "No player matching", zh: "没有匹配的玩家" },
     { en: "Can’t reach the live game connection. A browser extension, ad-blocker, or network proxy may be blocking WebSockets — or the server may be briefly unavailable.", zh: "无法连接实时对局服务。浏览器扩展、广告拦截器或网络代理可能拦截了 WebSocket，也可能是服务器暂时不可用。" },
-    { en: "Report stalling", zh: "举报拖延" },
     { en: "No card matches “", zh: "没有匹配“" },
     { en: "This client can’t show this question yet (", zh: "此客户端暂时无法显示此问题（" },
     { en: "of", zh: "/", where: [".es-pf-h-n", ".es-pf-pinned-key"] },
     { en: "The game froze, so this match isn't counted: no rating change, and it won't appear in match history.", zh: "游戏卡死，因此此场对局不计入：不会改变评分，也不会出现在对局记录中。" },
     { en: "Best of", zh: "共" },
-    { en: "No ranked matches yet. Your record appears after your first rated match.", zh: "尚无排位对局。完成首场计分对局后会显示战绩。" },
     { en: "Thinking, long turns and using your clock are allowed. Report stalling only when a player deliberately runs out the clock or refuses to act.", zh: "思考、长回合和使用计时都是允许的。只有当玩家故意耗尽计时或拒绝行动时，才应举报拖延。" },
     { en: "I understand that slow play is not stalling", zh: "我明白慢不代表拖延" },
     { en: "no format", zh: "无赛制" },
@@ -7678,8 +7583,6 @@ h3 {
     { en: "Bars", zh: "柱状图" },
     { en: "Legend", zh: "图例" },
     { en: "Lines show the likely range of each bar. Sparse ranges are combined to protect players.", zh: "线条显示各柱的估计范围。为避免暴露玩家信息，样本过少的区间会合并。" },
-    { en: "Sort matchups by", zh: "对局分布排序" },
-    { en: "Clear filters", zh: "清除筛选" },
     // ── Live-page audit: ordering triggered abilities and replacement effects ──
     { en: "Choose the order to resolve these abilities (first resolves first)", zh: "选择这些异能的结算顺序（排在前面的先结算）" },
     { en: "resolves first", zh: "最先结算" },
@@ -9139,7 +9042,21 @@ h3 {
       where: "[data-stack-slot]"
     }
   ];
-  var UI_RULES = rules;
+  var generatedRules = new Set(formatRules);
+  function withoutShadowedGeneratedRules(entries) {
+    const seen = /* @__PURE__ */ new Set();
+    const kept = [];
+    for (const rule of entries) {
+      if (!rule.where && typeof rule.en === "string" && typeof rule.zh === "string") {
+        const signature = `${rule.tight === true ? "T" : "F"}\0${phraseKey(rule.en)}\0${rule.zh}`;
+        if (generatedRules.has(rule) && seen.has(signature)) continue;
+        seen.add(signature);
+      }
+      kept.push(rule);
+    }
+    return kept;
+  }
+  var UI_RULES = withoutShadowedGeneratedRules(rules);
 
   // src/ui/settings-panel.js
   var SETTINGS_CSS = `
@@ -9763,9 +9680,8 @@ h3 {
     }
   }
   var MoreMenuIntegration = class {
-    constructor({ document: document2, window: window2, onOpen }) {
+    constructor({ document: document2, onOpen }) {
       this.document = document2;
-      this.window = window2;
       this.onOpen = onOpen;
       this.timers = /* @__PURE__ */ new Set();
       this.started = false;
@@ -10069,7 +9985,6 @@ h3 {
       this.active = null;
       this.observer = null;
       this.styleElement = null;
-      this.positionTimer = null;
       this.handleInput = this.#handleInput.bind(this);
       this.handleCompositionStart = this.#handleCompositionStart.bind(this);
       this.handleCompositionEnd = this.#handleCompositionEnd.bind(this);
@@ -10133,10 +10048,6 @@ h3 {
       this.window.removeEventListener("resize", this.handleViewportChange);
       this.observer?.disconnect();
       this.observer = null;
-      if (this.positionTimer !== null) {
-        this.window.clearTimeout(this.positionTimer);
-        this.positionTimer = null;
-      }
       this.styleElement?.remove();
       this.styleElement = null;
       this.controllersByInput = /* @__PURE__ */ new WeakMap();
@@ -10714,15 +10625,6 @@ h3 {
         );
       }
       controller.host.style.top = `${top}px`;
-    }
-    #schedulePosition() {
-      if (!this.started || this.positionTimer !== null) return;
-      this.positionTimer = this.window.setTimeout(() => {
-        this.positionTimer = null;
-        for (const controller of this.controllers) {
-          if (controller.host && !controller.host.hidden) this.#position(controller);
-        }
-      }, 0);
     }
     #handleViewportChange() {
       if (!this.started) return;
